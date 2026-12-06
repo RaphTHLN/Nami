@@ -1,0 +1,48 @@
+{
+  "format": "nami-preset",
+  "version": 1,
+  "name": "Crackle Field",
+  "author": "Nami Factory",
+  "category": "FX",
+  "tags": [
+    "vinyl",
+    "texture",
+    "lofi"
+  ],
+  "description": "Crackle noise and bitcrushed tones.",
+  "params": {
+    "osc_a_on": 1,
+    "osc_a_table": 7,
+    "osc_a_wt_pos": 0.6,
+    "osc_a_level": 0.4,
+    "noise_on": 1,
+    "noise_type": 3,
+    "noise_level": 0.5,
+    "noise_to_filter": 0,
+    "env1_attack": 300,
+    "env1_decay": 1000,
+    "env1_sustain": 1.0,
+    "env1_release": 1500,
+    "dist_on": 1,
+    "dist_model": 5,
+    "dist_drive": 0.6,
+    "dist_mix": 0.5,
+    "reverb_on": 1,
+    "reverb_size": 0.6,
+    "reverb_decay": 3,
+    "reverb_mix": 0.3
+  },
+  "lfoShapes": [],
+  "fxOrder": [
+    0,
+    8,
+    7,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "wavetables": []
+}

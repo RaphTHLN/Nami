@@ -1,0 +1,47 @@
+{
+  "format": "nami-preset",
+  "version": 1,
+  "name": "Square Thump",
+  "author": "Nami Factory",
+  "category": "Bass",
+  "tags": [
+    "square",
+    "retro",
+    "8bit"
+  ],
+  "description": "Hollow square bass with a pitch drop.",
+  "params": {
+    "osc_a_on": 1,
+    "osc_a_table": 1,
+    "osc_a_wt_pos": 0.0,
+    "osc_a_octave": -1,
+    "env3_attack": 0,
+    "env3_decay": 60,
+    "env3_sustain": 0.0,
+    "env3_release": 30,
+    "mod1_source": 3,
+    "mod1_dest": 5,
+    "mod1_amount": 0.08,
+    "env1_attack": 0,
+    "env1_decay": 350,
+    "env1_sustain": 0.5,
+    "env1_release": 60,
+    "filter_on": 1,
+    "filter_type": 0,
+    "filter_cutoff": 2400,
+    "filter_resonance": 0.1
+  },
+  "lfoShapes": [],
+  "fxOrder": [
+    0,
+    8,
+    7,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "wavetables": []
+}

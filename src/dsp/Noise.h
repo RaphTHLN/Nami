@@ -30,6 +30,7 @@ private:
     double sampleRate = 48000.0;
     float b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; // pink
     float brown = 0.0f;
+    float dcX1 = 0.0f, dcY1 = 0.0f, dcR = 0.997f; // 20 Hz DC blocker on pink (its sub-audio content is huge)
     float crackleEnv = 0.0f, crackleSign = 1.0f, crackleDecay = 0.9f, hissLp = 0.0f;
     float held = 0.0f;
     int holdCounter = 0;

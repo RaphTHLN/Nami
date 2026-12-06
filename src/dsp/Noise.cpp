@@ -7,13 +7,14 @@ void NoiseGenerator::prepare(double sr) noexcept
     sampleRate = sr;
     // ~0.25 ms click decay regardless of sample rate.
     crackleDecay = std::exp(-1.0f / (0.00025f * static_cast<float>(sr)));
+    dcR = 1.0f - kTwoPi * 20.0f / static_cast<float>(sr);
 }
 
 void NoiseGenerator::reset(uint32_t seed) noexcept
 {
     rng = Random(seed);
     b0 = b1 = b2 = b3 = b4 = b5 = b6 = 0.0f;
-    brown = crackleEnv = hissLp = held = 0.0f;
+    brown = crackleEnv = hissLp = held = dcX1 = dcY1 = 0.0f;
     holdCounter = 0;
 }
 
@@ -36,8 +37,11 @@ void NoiseGenerator::render(NoiseType type, float* out, int n) noexcept
             b3 = 0.86650f * b3 + w * 0.3104856f;
             b4 = 0.55000f * b4 + w * 0.5329522f;
             b5 = -0.7616f * b5 - w * 0.0168980f;
-            out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362f) * 0.15f;
+            const float pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362f) * 0.15f;
             b6 = w * 0.115926f;
+            dcY1 = sanitize(pink - dcX1 + dcR * dcY1);
+            dcX1 = pink;
+            out[i] = dcY1;
         }
         break;
 

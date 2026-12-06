@@ -1,0 +1,45 @@
+{
+  "format": "nami-preset",
+  "version": 1,
+  "name": "Organ Wash",
+  "author": "Nami Factory",
+  "category": "Pad",
+  "tags": [
+    "organ",
+    "wash",
+    "soft"
+  ],
+  "description": "Drawbar organ table, slow attack and rotary chorus.",
+  "params": {
+    "osc_a_on": 1,
+    "osc_a_table": 9,
+    "osc_a_wt_pos": 0.5,
+    "osc_a_unison": 2,
+    "osc_a_detune": 0.05,
+    "env1_attack": 400,
+    "env1_decay": 1500,
+    "env1_sustain": 1.0,
+    "env1_release": 1200,
+    "chorus_on": 1,
+    "chorus_rate": 4.5,
+    "chorus_depth": 0.3,
+    "chorus_mix": 0.4,
+    "reverb_on": 1,
+    "reverb_size": 0.7,
+    "reverb_decay": 3.5,
+    "reverb_mix": 0.3
+  },
+  "lfoShapes": [],
+  "fxOrder": [
+    0,
+    8,
+    7,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "wavetables": []
+}

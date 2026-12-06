@@ -1,0 +1,52 @@
+{
+  "format": "nami-preset",
+  "version": 1,
+  "name": "Digital Pluck",
+  "author": "Nami Factory",
+  "category": "Pluck",
+  "tags": [
+    "digital",
+    "bright",
+    "edm"
+  ],
+  "description": "Digital table, quantize warp.",
+  "params": {
+    "osc_a_on": 1,
+    "osc_a_table": 7,
+    "osc_a_warp_mode": 9,
+    "osc_a_wt_pos": 0.4,
+    "osc_a_warp_amount": 0.3,
+    "env2_attack": 0,
+    "env2_decay": 200,
+    "env2_sustain": 0.0,
+    "env2_release": 150,
+    "mod1_source": 2,
+    "mod1_dest": 3,
+    "mod1_amount": 0.5,
+    "env1_attack": 0,
+    "env1_decay": 350,
+    "env1_sustain": 0.0,
+    "env1_release": 200,
+    "delay_on": 1,
+    "delay_div": 14,
+    "delay_feedback": 0.3,
+    "delay_mix": 0.2,
+    "reverb_on": 1,
+    "reverb_size": 0.4,
+    "reverb_decay": 1.5,
+    "reverb_mix": 0.15
+  },
+  "lfoShapes": [],
+  "fxOrder": [
+    0,
+    8,
+    7,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "wavetables": []
+}

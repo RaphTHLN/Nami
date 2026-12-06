@@ -83,8 +83,19 @@ void SynthEngine::publishLiveValues() noexcept
             value = v->getSourceValues()[static_cast<size_t>(s)];
         else if (s == static_cast<int>(ModSource::ModWheel))
             value = modWheel;
+        else if (s == static_cast<int>(ModSource::PitchBend))
+            value = pitchBend;
         else if (s >= static_cast<int>(ModSource::Macro1) && s <= static_cast<int>(ModSource::Macro4))
             value = smoothed[macroParam(s - static_cast<int>(ModSource::Macro1))];
+        else if (s >= static_cast<int>(ModSource::Lfo1) && s <= static_cast<int>(ModSource::Lfo4))
+        {
+            const int k = s - static_cast<int>(ModSource::Lfo1);
+            const bool free = smoothed.asInt(lfoParam(k, LfoField::Mode)) == static_cast<int>(LfoMode::Free);
+            const auto* t = lfoTables[static_cast<size_t>(k)];
+            if (free && t != nullptr)
+                value = t->lookup(freeLfoPhase[static_cast<size_t>(k)]);
+        }
+        fxSources[static_cast<size_t>(s)] = value;
         liveSource[static_cast<size_t>(s)].store(value, std::memory_order_relaxed);
     }
     for (int k = 0; k < kNumLfos; ++k)

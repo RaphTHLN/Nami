@@ -104,6 +104,79 @@ struct Builder
         add(P::FilterMix, "filter_mix", "Filter Mix", K::Float, 0, 1, 1);
         add(P::FilterKeyTrack, "filter_keytrack", "Filter Key Track", K::Float, 0, 1, 0);
 
+        // ---- Effects (all off by default)
+        add(P::DistOn, "dist_on", "Distortion On", K::Bool, 0, 1, 0);
+        add(P::DistModel, "dist_model", "Distortion Model", K::Choice, 0, 6, 0, 0, {}, "Tube|Soft Clip|Hard Clip|Diode|Fold|Crush|Downsample");
+        add(P::DistDrive, "dist_drive", "Distortion Drive", K::Float, 0, 1, 0.3f);
+        add(P::DistTone, "dist_tone", "Distortion Tone", K::Float, 200, 20000, 20000, 3000, "Hz");
+        add(P::DistMix, "dist_mix", "Distortion Mix", K::Float, 0, 1, 1);
+
+        add(P::ChorusOn, "chorus_on", "Chorus On", K::Bool, 0, 1, 0);
+        add(P::ChorusRate, "chorus_rate", "Chorus Rate", K::Float, 0.05f, 5, 0.6f, 0.8f, "Hz");
+        add(P::ChorusDepth, "chorus_depth", "Chorus Depth", K::Float, 0, 1, 0.5f);
+        add(P::ChorusDelay, "chorus_delay", "Chorus Delay", K::Float, 2, 30, 8, 0, "ms");
+        add(P::ChorusFeedback, "chorus_feedback", "Chorus Feedback", K::Float, 0, 0.9f, 0.1f);
+        add(P::ChorusMix, "chorus_mix", "Chorus Mix", K::Float, 0, 1, 0.5f);
+
+        add(P::PhaserOn, "phaser_on", "Phaser On", K::Bool, 0, 1, 0);
+        add(P::PhaserRate, "phaser_rate", "Phaser Rate", K::Float, 0.02f, 10, 0.4f, 1.0f, "Hz");
+        add(P::PhaserDepth, "phaser_depth", "Phaser Depth", K::Float, 0, 1, 0.6f);
+        add(P::PhaserFreq, "phaser_freq", "Phaser Frequency", K::Float, 100, 8000, 800, 800, "Hz");
+        add(P::PhaserFeedback, "phaser_feedback", "Phaser Feedback", K::Float, -0.95f, 0.95f, 0.4f);
+        add(P::PhaserStages, "phaser_stages", "Phaser Stages", K::Choice, 0, 3, 1, 0, {}, "4|6|8|12");
+        add(P::PhaserMix, "phaser_mix", "Phaser Mix", K::Float, 0, 1, 1);
+
+        add(P::FlangerOn, "flanger_on", "Flanger On", K::Bool, 0, 1, 0);
+        add(P::FlangerRate, "flanger_rate", "Flanger Rate", K::Float, 0.02f, 10, 0.2f, 1.0f, "Hz");
+        add(P::FlangerDepth, "flanger_depth", "Flanger Depth", K::Float, 0, 1, 0.7f);
+        add(P::FlangerFeedback, "flanger_feedback", "Flanger Feedback", K::Float, -0.95f, 0.95f, 0.5f);
+        add(P::FlangerMix, "flanger_mix", "Flanger Mix", K::Float, 0, 1, 0.5f);
+
+        add(P::DelayOn, "delay_on", "Delay On", K::Bool, 0, 1, 0);
+        add(P::DelayTime, "delay_time", "Delay Time", K::Float, 1, 2000, 375, 300, "ms");
+        add(P::DelaySync, "delay_sync", "Delay Sync", K::Bool, 0, 1, 1);
+        add(P::DelayDiv, "delay_div", "Delay Division", K::Choice, 0, static_cast<float>(kNumSyncDivisions - 1), 11, 0, {}, kSyncDivisionNames);
+        add(P::DelayFeedback, "delay_feedback", "Delay Feedback", K::Float, 0, 1, 0.4f);
+        add(P::DelayPingPong, "delay_pingpong", "Delay Ping-Pong", K::Bool, 0, 1, 1);
+        add(P::DelayTone, "delay_tone", "Delay Tone", K::Float, 500, 20000, 8000, 4000, "Hz");
+        add(P::DelayMix, "delay_mix", "Delay Mix", K::Float, 0, 1, 0.3f);
+
+        add(P::ReverbOn, "reverb_on", "Reverb On", K::Bool, 0, 1, 0);
+        add(P::ReverbSize, "reverb_size", "Reverb Size", K::Float, 0, 1, 0.6f);
+        add(P::ReverbDecay, "reverb_decay", "Reverb Decay", K::Float, 0.2f, 20, 2.5f, 2.0f, "s");
+        add(P::ReverbDamping, "reverb_damping", "Reverb Damping", K::Float, 0, 1, 0.4f);
+        add(P::ReverbPreDelay, "reverb_predelay", "Reverb Pre-Delay", K::Float, 0, 200, 10, 0, "ms");
+        add(P::ReverbWidth, "reverb_width", "Reverb Width", K::Float, 0, 1, 1);
+        add(P::ReverbMix, "reverb_mix", "Reverb Mix", K::Float, 0, 1, 0.25f);
+
+        add(P::CompOn, "comp_on", "Compressor On", K::Bool, 0, 1, 0);
+        add(P::CompMode, "comp_mode", "Compressor Mode", K::Choice, 0, 1, 0, 0, {}, "Single|OTT");
+        add(P::CompThreshold, "comp_threshold", "Compressor Threshold", K::Float, -60, 0, -18, 0, "dB");
+        add(P::CompRatio, "comp_ratio", "Compressor Ratio", K::Float, 1, 20, 4, 4);
+        add(P::CompAttack, "comp_attack", "Compressor Attack", K::Float, 0.1f, 100, 5, 10, "ms");
+        add(P::CompRelease, "comp_release", "Compressor Release", K::Float, 10, 1000, 100, 150, "ms");
+        add(P::CompMakeup, "comp_makeup", "Compressor Makeup", K::Float, 0, 24, 0, 0, "dB");
+        add(P::CompDepth, "comp_depth", "OTT Depth", K::Float, 0, 1, 0.5f);
+        add(P::CompMix, "comp_mix", "Compressor Mix", K::Float, 0, 1, 1);
+
+        add(P::EqOn, "eq_on", "EQ On", K::Bool, 0, 1, 0);
+        add(P::EqLowGain, "eq_low_gain", "EQ Low Gain", K::Float, -18, 18, 0, 0, "dB");
+        add(P::EqLowFreq, "eq_low_freq", "EQ Low Freq", K::Float, 20, 1000, 120, 150, "Hz");
+        add(P::EqMidGain, "eq_mid_gain", "EQ Mid Gain", K::Float, -18, 18, 0, 0, "dB");
+        add(P::EqMidFreq, "eq_mid_freq", "EQ Mid Freq", K::Float, 100, 10000, 1000, 1000, "Hz");
+        add(P::EqMidQ, "eq_mid_q", "EQ Mid Q", K::Float, 0.2f, 8, 0.9f, 1.0f);
+        add(P::EqHighGain, "eq_high_gain", "EQ High Gain", K::Float, -18, 18, 0, 0, "dB");
+        add(P::EqHighFreq, "eq_high_freq", "EQ High Freq", K::Float, 1000, 20000, 6000, 6000, "Hz");
+        add(P::EqMix, "eq_mix", "EQ Mix", K::Float, 0, 1, 1);
+
+        add(P::FfxOn, "ffx_on", "Filter FX On", K::Bool, 0, 1, 0);
+        add(P::FfxType, "ffx_type", "Filter FX Type", K::Choice, 0, 9, 0, 0, {},
+            "LP 12|LP 24|HP 12|HP 24|BP 12|BP 24|Notch 12|Notch 24|Ladder 12|Ladder 24");
+        add(P::FfxCutoff, "ffx_cutoff", "Filter FX Cutoff", K::Float, 20, 20000, 20000, 1000, "Hz");
+        add(P::FfxResonance, "ffx_resonance", "Filter FX Resonance", K::Float, 0, 1, 0.1f);
+        add(P::FfxDrive, "ffx_drive", "Filter FX Drive", K::Float, 0, 1, 0);
+        add(P::FfxMix, "ffx_mix", "Filter FX Mix", K::Float, 0, 1, 1);
+
         for (int e = 0; e < kNumEnvelopes; ++e)
         {
             const juce::String pid = "env" + juce::String(e + 1) + "_", pn = "Env " + juce::String(e + 1) + " ";

@@ -128,6 +128,14 @@ int main(int argc, char** argv)
               set(s, P::FilterOn, 1);
               set(s, P::FilterType, 9);
           } },
+        { "1 osc, 8 voices, all 9 FX on (OTT, dist x4 OS, reverb...)",
+          [](auto& s) {
+              set(s, P::Polyphony, 8);
+              for (auto p : { P::DistOn, P::ChorusOn, P::PhaserOn, P::FlangerOn, P::DelayOn, P::ReverbOn, P::CompOn,
+                              P::EqOn, P::FfxOn })
+                  set(s, p, 1);
+              set(s, P::CompMode, 1);
+          } },
     };
 
     std::printf("Nami CPU benchmark  -  %.0f Hz, block %d, %.0f s per scenario\n", rate, block, seconds);

@@ -51,6 +51,10 @@ inline constexpr P kModDestinations[] = {
     envParam(1, EnvField::Attack), envParam(1, EnvField::Decay), envParam(1, EnvField::Sustain), envParam(1, EnvField::Release),
     envParam(2, EnvField::Attack), envParam(2, EnvField::Decay), envParam(2, EnvField::Sustain), envParam(2, EnvField::Release),
     envParam(3, EnvField::Attack), envParam(3, EnvField::Decay), envParam(3, EnvField::Sustain), envParam(3, EnvField::Release),
+    // Effects (evaluated once per block from the newest voice / global sources)
+    P::DistDrive, P::DistMix, P::ChorusMix, P::PhaserFreq, P::PhaserMix, P::FlangerMix, P::DelayFeedback,
+    P::DelayMix, P::ReverbSize, P::ReverbMix, P::CompDepth, P::EqLowGain, P::EqMidGain, P::EqHighGain,
+    P::FfxCutoff, P::FfxResonance, P::FfxMix,
 };
 
 inline constexpr int kNumModDestinations = static_cast<int>(std::size(kModDestinations));

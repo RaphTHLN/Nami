@@ -4,6 +4,34 @@ Toutes les évolutions notables sont consignées ici (format [Keep a Changelog](
 
 ## [Non publié]
 
+### Phase 5 — Effets et presets
+- 9 effets globaux réordonnables, chacun avec On et Mix : Distortion (7 modèles, ×4 OS), Chorus, Phaser (4 à 12 étages), Flanger, Delay (ping-pong, sync, feedback saturé), Reverb FDN 8 lignes, Compressor (Single et OTT 3 bandes), EQ 3 bandes, Filter FX.
+- 17 destinations de modulation FX (évaluées depuis la voix la plus récente ou les sources globales).
+- Presets JSON v1 avec wavetables importées en base64. Bibliothèque factory et utilisateur avec recherche, tags et favoris.
+- Les wavetables importées sont sauvegardées dans la session hôte.
+- 30 presets d'usine (7 Bass, 6 Lead, 6 Pad, 5 Pluck, 2 Keys, 4 FX), générés par `tools/make_factory_presets.py`.
+- Correctifs :
+  - DC blocker sur le bruit rose.
+  - Coupe-bas et DC blockers dans la reverb.
+  - Avertissements -Wshadow et -Wsign-conversion.
+- Tests :
+  - Stabilité de chaque effet sous réglages aléatoires extrêmes.
+  - Retour au silence sans denormals.
+  - Bypass à mix 0.
+  - Aliasing de la distortion (≤ −73 dB).
+  - Écho calé sur le tempo et ping-pong.
+  - RT60 de la reverb et décorrélation L/R.
+  - Courbe du compresseur.
+  - OTT : remontée et transparence du crossover.
+  - Gains de l'EQ.
+  - Ordre de la chaîne.
+  - Modulation des FX.
+  - Persistance de l'ordre.
+  - Round-trip JSON et base64.
+  - Tolérance aux presets malformés.
+  - Validité et rendu des 30 presets.
+  - Bibliothèque : recherche, favoris, presets utilisateur.
+
 ### Phase 4 — Modulation
 - 4 enveloppes ADSR à courbes (ENV 1 = amplitude), 4 LFO dessinables (points et courbes) en modes Trig, Env ou Free, sync tempo (17 divisions) avec calage sur la position de l'hôte.
 - Sources : ENV 1-4, LFO 1-4, vélocité, note, aftertouch (canal ou poly), molette, pitch bend, macros 1-4, random par note, slide (CC74).

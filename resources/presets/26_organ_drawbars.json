@@ -1,0 +1,43 @@
+{
+  "format": "nami-preset",
+  "version": 1,
+  "name": "Organ Drawbars",
+  "author": "Nami Factory",
+  "category": "Keys",
+  "tags": [
+    "organ",
+    "drawbar",
+    "rock"
+  ],
+  "description": "Percussive organ with drive.",
+  "params": {
+    "osc_a_on": 1,
+    "osc_a_table": 9,
+    "osc_a_wt_pos": 0.8,
+    "env1_attack": 1,
+    "env1_decay": 200,
+    "env1_sustain": 1.0,
+    "env1_release": 60,
+    "dist_on": 1,
+    "dist_model": 0,
+    "dist_drive": 0.2,
+    "dist_mix": 0.5,
+    "chorus_on": 1,
+    "chorus_rate": 5.0,
+    "chorus_depth": 0.25,
+    "chorus_mix": 0.35
+  },
+  "lfoShapes": [],
+  "fxOrder": [
+    0,
+    8,
+    7,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "wavetables": []
+}

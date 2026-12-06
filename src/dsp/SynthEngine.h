@@ -33,7 +33,7 @@ public:
 
     void setTable(int oscIndex, const Wavetable* table) noexcept;
     void setSubTable(const Wavetable* table) noexcept { subTable = table; }
-    void setLfoTable(int lfo, const LfoTable* table) noexcept { lfoTables[std::clamp(lfo, 0, kNumLfos - 1)] = table; }
+    void setLfoTable(int lfo, const LfoTable* table) noexcept { lfoTables[static_cast<size_t>(std::clamp(lfo, 0, kNumLfos - 1))] = table; }
 
     struct Transport
     {
@@ -56,6 +56,11 @@ public:
         return liveSource[static_cast<size_t>(s)].load(std::memory_order_relaxed);
     }
     float getLiveLfoPhase(int lfo) const noexcept { return liveLfoPhase[static_cast<size_t>(lfo)].load(std::memory_order_relaxed); }
+    /** Parameters for the global effects: the smoothed values plus the matrix
+        evaluated once with the sources of the newest voice (or the global
+        sources when no voice sounds). Call after process(). */
+    void computeFxParams(ParamValues& out) const noexcept { matrix.apply(fxSources, smoothed, out); }
+
     /** Newest sounding voice, or nullptr (audio thread / tests only). */
     const Voice* getNewestVoice() const noexcept;
 
@@ -114,6 +119,7 @@ private:
     std::array<std::atomic<float>, kNumModDestinations> liveDest {};
     std::array<std::atomic<float>, kNumModSources> liveSource {};
     std::array<std::atomic<float>, kNumLfos> liveLfoPhase {};
+    ModSourceValues fxSources {};
 
     ParamValues target, smoothed;
     bool smoothedInitialised = false;

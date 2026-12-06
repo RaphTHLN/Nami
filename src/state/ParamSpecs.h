@@ -51,6 +51,17 @@ enum class P : int
     // --- Filter
     FilterOn, FilterType, FilterCutoff, FilterResonance, FilterDrive, FilterMix, FilterKeyTrack,
 
+    // --- Effects
+    DistOn, DistModel, DistDrive, DistTone, DistMix,
+    ChorusOn, ChorusRate, ChorusDepth, ChorusDelay, ChorusFeedback, ChorusMix,
+    PhaserOn, PhaserRate, PhaserDepth, PhaserFreq, PhaserFeedback, PhaserStages, PhaserMix,
+    FlangerOn, FlangerRate, FlangerDepth, FlangerFeedback, FlangerMix,
+    DelayOn, DelayTime, DelaySync, DelayDiv, DelayFeedback, DelayPingPong, DelayTone, DelayMix,
+    ReverbOn, ReverbSize, ReverbDecay, ReverbDamping, ReverbPreDelay, ReverbWidth, ReverbMix,
+    CompOn, CompMode, CompThreshold, CompRatio, CompAttack, CompRelease, CompMakeup, CompDepth, CompMix,
+    EqOn, EqLowGain, EqLowFreq, EqMidGain, EqMidFreq, EqMidQ, EqHighGain, EqHighFreq, EqMix,
+    FfxOn, FfxType, FfxCutoff, FfxResonance, FfxDrive, FfxMix,
+
     // --- Repeated groups
     EnvBase,
     LfoBase = EnvBase + kNumEnvelopes * kEnvFields,
