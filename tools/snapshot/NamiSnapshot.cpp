@@ -4,6 +4,7 @@
 #include "ui/Materials.h"
 #include "ui/NamiLookAndFeel.h"
 #include "ui/panels/OscPanel.h"
+#include "plugin/PluginEditor.h"
 
 namespace
 {
@@ -74,17 +75,20 @@ int main(int argc, char** argv)
         proc.processBlock(buffer, midi);
     }
 
-    MockupFrame frame(proc);
-    frame.panel.refresh();
-    for (float scale : { 1.0f, 2.0f })
-    {
-        const auto image = frame.createComponentSnapshot(frame.getLocalBounds(), true, scale);
-        const auto file = outDir.getChildFile("osc_panel_" + juce::String(juce::roundToInt(scale * 100)) + ".png");
+    std::unique_ptr<NamiEditor> editor(dynamic_cast<NamiEditor*>(proc.createEditor()));
+    auto write = [&](const juce::String& name, float scale) {
+        const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, scale);
+        const auto file = outDir.getChildFile(name + "_" + juce::String(juce::roundToInt(scale * 100)) + ".png");
         file.deleteFile();
         juce::FileOutputStream out(file);
         juce::PNGImageFormat().writeImageToStream(image, out);
         std::printf("wrote %s (%dx%d)\n", file.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
-    }
+    };
+    for (float scale : { 1.0f, 2.0f })
+        write("editor", scale);
+    editor->showCredits(true);
+    write("credits", 2.0f);
+    editor.reset();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return 0;
 }
