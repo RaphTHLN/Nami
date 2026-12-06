@@ -81,7 +81,19 @@ juce_add_plugin(Nami
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     MICROPHONE_PERMISSION_ENABLED FALSE)
 
-target_link_libraries(Nami PRIVATE NamiCore juce::juce_recommended_warning_flags juce::juce_recommended_lto_flags)
+# Intentional exact float comparisons (change detection) and `default:` in enum
+# switches are part of the code style; everything else from JUCE's set stays on.
+# Linked after juce_recommended_warning_flags so these flags come last.
+add_library(NamiWarningOverrides INTERFACE)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(NamiWarningOverrides INTERFACE -Wno-float-equal -Wno-switch-enum)
+endif()
+
+target_link_libraries(Nami PRIVATE
+    NamiCore
+    juce::juce_recommended_warning_flags
+    juce::juce_recommended_lto_flags
+    NamiWarningOverrides)
 
 # ---------------------------------------------------------------------------
 # Tests & benchmarks
