@@ -12,7 +12,7 @@ namespace nami
 class NamiProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    static constexpr int kNumWavetableOscs = 1;
+    static constexpr int kNumWavetableOscs = 2;
 
     NamiProcessor();
     ~NamiProcessor() override;
@@ -67,6 +67,7 @@ private:
         const dsp::Wavetable* published = nullptr;
     };
     std::array<TableSlot, kNumWavetableOscs> tableSlots;
+    dsp::WavetablePtr subTable; // immutable for the processor's lifetime
     juce::CriticalSection tableLock; // message-side table bookkeeping (timer vs host thread)
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> masterGain;

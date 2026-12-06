@@ -12,23 +12,30 @@ namespace nami
     reordered freely but ids must never change. */
 enum class P : int
 {
-    // --- Global
+    // --- Global / voicing
     MasterVolume,
     Polyphony,
     PitchBendRange,
+    VoiceMode,
+    GlideTime,
+    GlideMode,
 
     // --- Oscillator A
-    OscAOn,
-    OscATable,
-    OscALevel,
-    OscAPan,
-    OscAWtPos,
-    OscAOctave,
-    OscASemi,
-    OscAFine,
-    OscACoarse,
-    OscAPhase,
-    OscAPhaseRand,
+    OscAOn, OscATable, OscALevel, OscAPan, OscAWtPos, OscAOctave, OscASemi, OscAFine, OscACoarse,
+    OscAPhase, OscAPhaseRand, OscAUnison, OscADetune, OscABlend, OscASpread, OscAWarpMode, OscAWarpAmount,
+    OscAToFilter,
+
+    // --- Oscillator B
+    OscBOn, OscBTable, OscBLevel, OscBPan, OscBWtPos, OscBOctave, OscBSemi, OscBFine, OscBCoarse,
+    OscBPhase, OscBPhaseRand, OscBUnison, OscBDetune, OscBBlend, OscBSpread, OscBWarpMode, OscBWarpAmount,
+    OscBToFilter,
+
+    // --- Sub / Noise
+    SubOn, SubShape, SubOctave, SubLevel, SubPan, SubToFilter,
+    NoiseOn, NoiseType, NoiseLevel, NoisePan, NoiseToFilter,
+
+    // --- Filter
+    FilterOn, FilterType, FilterCutoff, FilterResonance, FilterDrive, FilterMix, FilterKeyTrack,
 
     // --- Envelope 1 (amplitude)
     Env1Attack,
@@ -40,6 +47,22 @@ enum class P : int
     Env1ReleaseCurve,
 
     Count
+};
+
+/** The parameters of one wavetable oscillator, so A and B share code. */
+struct OscParamIds
+{
+    P on, table, level, pan, wtPos, octave, semi, fine, coarse, phase, phaseRand, unison, detune, blend, spread,
+        warpMode, warpAmount, toFilter;
+};
+
+inline constexpr OscParamIds kOscParams[2] = {
+    { P::OscAOn, P::OscATable, P::OscALevel, P::OscAPan, P::OscAWtPos, P::OscAOctave, P::OscASemi, P::OscAFine,
+      P::OscACoarse, P::OscAPhase, P::OscAPhaseRand, P::OscAUnison, P::OscADetune, P::OscABlend, P::OscASpread,
+      P::OscAWarpMode, P::OscAWarpAmount, P::OscAToFilter },
+    { P::OscBOn, P::OscBTable, P::OscBLevel, P::OscBPan, P::OscBWtPos, P::OscBOctave, P::OscBSemi, P::OscBFine,
+      P::OscBCoarse, P::OscBPhase, P::OscBPhaseRand, P::OscBUnison, P::OscBDetune, P::OscBBlend, P::OscBSpread,
+      P::OscBWarpMode, P::OscBWarpAmount, P::OscBToFilter },
 };
 
 inline constexpr int kNumParams = static_cast<int>(P::Count);

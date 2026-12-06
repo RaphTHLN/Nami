@@ -15,12 +15,15 @@ struct EngineFixture
     SynthEngine engine;
     ParamValues params;
     WavetablePtr table = WavetableFactory::get(0);
+    WavetablePtr subTable = WavetableFactory::getSubTable();
 
     EngineFixture()
     {
         params.setDefaults();
         engine.prepare(sr, 512);
         engine.setTable(0, table.get());
+        engine.setTable(1, table.get());
+        engine.setSubTable(subTable.get());
     }
 };
 } // namespace

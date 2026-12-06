@@ -23,6 +23,8 @@ void SynthEngine::reset() noexcept
     pitchBend = 0.0f;
     modWheel = 0.0f;
     sustainDown = false;
+    stackSize = 0;
+    lastNotePitch = -1.0f;
 }
 
 void SynthEngine::setTable(int oscIndex, const Wavetable* table) noexcept
@@ -44,6 +46,42 @@ int SynthEngine::getNumSoundingNotes() const noexcept
     for (const auto& v : voices)
         n += (v.isActive() && !v.isKilling()) ? 1 : 0;
     return n;
+}
+
+float SynthEngine::getNewestVoicePitch() const noexcept
+{
+    const Voice* newest = nullptr;
+    for (const auto& v : voices)
+        if (v.isActive() && !v.isKilling() && (newest == nullptr || v.order > newest->order))
+            newest = &v;
+    return newest != nullptr ? newest->getCurrentPitch() : -1.0f;
+}
+
+VoiceContext SynthEngine::makeContext() const noexcept
+{
+    VoiceContext ctx;
+    ctx.params = &smoothed;
+    ctx.tables[0] = tables[0];
+    ctx.tables[1] = tables[1];
+    ctx.subTable = subTable;
+    ctx.sampleRate = sampleRate;
+    ctx.pitchBendSemis = pitchBend * smoothed[P::PitchBendRange];
+    return ctx;
+}
+
+VoiceMode SynthEngine::voiceMode() const noexcept
+{
+    return static_cast<VoiceMode>(std::clamp(target.asInt(P::VoiceMode), 0, 2));
+}
+
+float SynthEngine::glideTimeFor(bool overlapping) const noexcept
+{
+    const float t = target[P::GlideTime];
+    if (t <= 0.0f)
+        return 0.0f;
+    if (static_cast<GlideMode>(target.asInt(P::GlideMode)) == GlideMode::LegatoOnly && !overlapping)
+        return 0.0f;
+    return t;
 }
 
 void SynthEngine::process(float* outL, float* outR, int numSamples, const juce::MidiBuffer& midi,
@@ -96,17 +134,12 @@ void SynthEngine::smoothParameters() noexcept
 
 void SynthEngine::renderRange(float* outL, float* outR, int numSamples) noexcept
 {
-    VoiceContext ctx;
-    ctx.params = &smoothed;
-    ctx.tableA = tables[0];
-    ctx.sampleRate = sampleRate;
-
     for (int pos = 0; pos < numSamples;)
     {
         const int n = std::min(kControlRate, numSamples - pos);
         smoothCoef = 1.0f - std::exp(-static_cast<float>(n) / (kSmoothingSeconds * static_cast<float>(sampleRate)));
         smoothParameters();
-        ctx.pitchBendSemis = pitchBend * smoothed[P::PitchBendRange];
+        const auto ctx = makeContext();
 
         for (auto& v : voices)
             if (v.isActive())
@@ -130,24 +163,12 @@ Voice* SynthEngine::allocateVoice() noexcept
     return best;
 }
 
-void SynthEngine::noteOn(int channel, int note, float velocity) noexcept
+void SynthEngine::stealUntilBelow(int polyphony) noexcept
 {
-    if (velocity <= 0.0f)
-    {
-        noteOff(channel, note);
-        return;
-    }
-
-    // Same note re-struck: fade the old voice out, start a fresh one.
-    for (auto& v : voices)
-        if (v.isActive() && !v.isKilling() && v.note == note && v.channel == channel)
-            v.kill();
-
-    const int polyphony = std::clamp(target.asInt(P::Polyphony), 1, kMaxVoices);
     int sounding = getNumSoundingNotes();
     while (sounding >= polyphony)
     {
-        // Steal: prefer released voices (quietest first), else the oldest held one.
+        // Prefer released voices (quietest first), else the oldest held one.
         Voice* victim = nullptr;
         for (auto& v : voices)
         {
@@ -174,16 +195,139 @@ void SynthEngine::noteOn(int channel, int note, float velocity) noexcept
         victim->kill();
         --sounding;
     }
+}
 
-    VoiceContext ctx;
-    ctx.params = &smoothed;
-    ctx.tableA = tables[0];
-    ctx.sampleRate = sampleRate;
-    allocateVoice()->noteOn(note, velocity, channel, ++noteCounter, rng, ctx);
+void SynthEngine::stackRemove(int channel, int note) noexcept
+{
+    int w = 0;
+    for (int r = 0; r < stackSize; ++r)
+        if (!(stack[static_cast<size_t>(r)].note == note && stack[static_cast<size_t>(r)].channel == channel))
+            stack[static_cast<size_t>(w++)] = stack[static_cast<size_t>(r)];
+    stackSize = w;
+}
+
+void SynthEngine::noteOn(int channel, int note, float velocity) noexcept
+{
+    if (velocity <= 0.0f)
+    {
+        noteOff(channel, note);
+        return;
+    }
+    if (voiceMode() == VoiceMode::Poly)
+        polyNoteOn(channel, note, velocity);
+    else
+        monoNoteOn(channel, note, velocity);
+}
+
+void SynthEngine::polyNoteOn(int channel, int note, float velocity) noexcept
+{
+    const bool overlapping = stackSize > 0;
+    stackRemove(channel, note);
+    if (stackSize == static_cast<int>(stack.size()))
+        stackRemove(stack[0].channel, stack[0].note);
+    stack[static_cast<size_t>(stackSize++)] = { note, channel, velocity };
+
+    // Same note re-struck: fade the old voice out, start a fresh one.
+    for (auto& v : voices)
+        if (v.isActive() && !v.isKilling() && v.note == note && v.channel == channel)
+            v.kill();
+
+    stealUntilBelow(std::clamp(target.asInt(P::Polyphony), 1, kMaxVoices));
+
+    NoteStart s;
+    s.note = note;
+    s.velocity = velocity;
+    s.channel = channel;
+    s.order = ++noteCounter;
+    s.glideMs = glideTimeFor(overlapping);
+    s.glideFromPitch = s.glideMs > 0.0f ? lastNotePitch : -1.0f;
+    allocateVoice()->noteOn(s, rng, makeContext());
+    lastNotePitch = static_cast<float>(note);
+}
+
+Voice* SynthEngine::monoVoice() noexcept
+{
+    Voice* newest = nullptr;
+    for (auto& v : voices)
+        if (v.isActive() && !v.isKilling() && (newest == nullptr || v.order > newest->order))
+            newest = &v;
+    return newest;
+}
+
+void SynthEngine::monoNoteOn(int channel, int note, float velocity) noexcept
+{
+    const bool overlapping = stackSize > 0;
+    stackRemove(channel, note);
+    if (stackSize == static_cast<int>(stack.size()))
+        stackRemove(stack[0].channel, stack[0].note);
+    stack[static_cast<size_t>(stackSize++)] = { note, channel, velocity };
+
+    NoteStart s;
+    s.note = note;
+    s.velocity = velocity;
+    s.channel = channel;
+    s.order = ++noteCounter;
+    s.glideMs = glideTimeFor(overlapping);
+
+    if (Voice* v = monoVoice())
+    {
+        // Only one voice may sound in mono modes: fade any leftovers (e.g. after a mode switch).
+        for (auto& other : voices)
+            if (&other != v && other.isActive() && !other.isKilling())
+                other.kill();
+        s.glideFromPitch = s.glideMs > 0.0f ? v->getCurrentPitch() : -1.0f;
+        const bool retrigger = voiceMode() == VoiceMode::Mono || !overlapping;
+        v->changeNote(s, retrigger);
+    }
+    else
+    {
+        s.glideFromPitch = s.glideMs > 0.0f ? lastNotePitch : -1.0f;
+        allocateVoice()->noteOn(s, rng, makeContext());
+    }
+    lastNotePitch = static_cast<float>(note);
+}
+
+void SynthEngine::monoNoteOff(int channel, int note) noexcept
+{
+    stackRemove(channel, note);
+    Voice* v = monoVoice();
+    if (v == nullptr || v->note != note || v->channel != channel)
+        return;
+
+    if (stackSize > 0)
+    {
+        // Fall back to the most recent key still held, legato (no retrigger).
+        const auto& top = stack[static_cast<size_t>(stackSize - 1)];
+        NoteStart s;
+        s.note = top.note;
+        s.velocity = top.velocity;
+        s.channel = top.channel;
+        s.order = ++noteCounter;
+        s.glideMs = glideTimeFor(true);
+        s.glideFromPitch = s.glideMs > 0.0f ? v->getCurrentPitch() : -1.0f;
+        v->changeNote(s, false);
+        lastNotePitch = static_cast<float>(top.note);
+    }
+    else if (sustainDown)
+    {
+        v->keyDown = false;
+        v->sustained = true;
+    }
+    else
+    {
+        v->noteOff();
+    }
 }
 
 void SynthEngine::noteOff(int channel, int note) noexcept
 {
+    if (voiceMode() != VoiceMode::Poly)
+    {
+        monoNoteOff(channel, note);
+        return;
+    }
+
+    stackRemove(channel, note);
     for (auto& v : voices)
     {
         if (!v.isActive() || v.isKilling() || !v.keyDown || v.note != note || v.channel != channel)
@@ -212,6 +356,7 @@ void SynthEngine::setSustain(bool down) noexcept
 void SynthEngine::allNotesOff() noexcept
 {
     sustainDown = false;
+    stackSize = 0;
     for (auto& v : voices)
         if (v.isActive() && !v.isKilling())
             v.noteOff();
@@ -219,6 +364,7 @@ void SynthEngine::allNotesOff() noexcept
 
 void SynthEngine::allSoundOff() noexcept
 {
+    stackSize = 0;
     for (auto& v : voices)
         if (v.isActive())
             v.kill();

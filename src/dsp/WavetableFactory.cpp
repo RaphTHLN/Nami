@@ -246,6 +246,23 @@ std::vector<float> WavetableFactory::generateRawFrames(int index, int numFrames)
     return frames;
 }
 
+WavetablePtr WavetableFactory::getSubTable()
+{
+    static std::mutex mutex;
+    static std::weak_ptr<const Wavetable> cache;
+    const std::scoped_lock lock(mutex);
+    if (auto existing = cache.lock())
+        return existing;
+
+    std::vector<float> frames(4 * N);
+    Additive add;
+    for (int shape = 0; shape < 4; ++shape)
+        add.render({}, sineSeries(shape), frames.data() + static_cast<size_t>(shape) * N);
+    auto table = WavetableBuilder::build("Sub", frames.data(), 4);
+    cache = table;
+    return table;
+}
+
 WavetablePtr WavetableFactory::get(int index)
 {
     index = std::clamp(index, 0, kNumFactoryTables - 1);

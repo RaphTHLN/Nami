@@ -6,7 +6,7 @@ namespace nami
 {
 namespace
 {
-constexpr P kTableParams[] = { P::OscATable };
+constexpr P kTableParams[] = { P::OscATable, P::OscBTable };
 constexpr int kUserTableIndex = dsp::WavetableFactory::kNumFactoryTables; // last choice
 } // namespace
 
@@ -16,6 +16,7 @@ NamiProcessor::NamiProcessor()
       binding(apvts)
 {
     values.setDefaults();
+    subTable = dsp::WavetableFactory::getSubTable();
     updateWavetables();
     startTimerHz(20);
 }
@@ -28,6 +29,7 @@ NamiProcessor::~NamiProcessor()
 void NamiProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, samplesPerBlock);
+    engine.setSubTable(subTable.get());
     scratchR.assign(static_cast<size_t>(std::max(samplesPerBlock, 1)), 0.0f);
     masterGain.reset(sampleRate, 0.02);
     binding.snapshot(values);

@@ -2,10 +2,27 @@
 
 namespace nami::dsp
 {
+namespace
+{
+bool usesOtherOsc(WarpMode m) noexcept { return m == WarpMode::Fm || m == WarpMode::Rm; }
+
+WarpMode warpOf(const ParamValues& p, P param) noexcept
+{
+    return static_cast<WarpMode>(std::clamp(p.asInt(param), 0, static_cast<int>(WarpMode::Count) - 1));
+}
+
+/** Detune knob (0..1) -> half-spread in semitones; quadratic for fine control near 0. */
+float detuneToSemis(float d) noexcept { return d * d; }
+} // namespace
+
 void Voice::prepare(double sr) noexcept
 {
     sampleRate = sr;
-    oscA.prepare(sr);
+    for (auto& o : osc)
+        o.prepare(sr);
+    sub.prepare(sr);
+    noise.prepare(sr);
+    filter.prepare(sr);
     ampEnv.prepare(sr);
     reset();
 }
@@ -13,6 +30,7 @@ void Voice::prepare(double sr) noexcept
 void Voice::reset() noexcept
 {
     ampEnv.reset();
+    filter.reset();
     killing = false;
     note = -1;
     keyDown = sustained = false;
@@ -31,13 +49,36 @@ Envelope::Params Voice::envParams(const ParamValues& p) const noexcept
     return e;
 }
 
-void Voice::noteOn(int n, float vel, int ch, uint64_t ord, Random& rng, const VoiceContext& ctx) noexcept
+void Voice::startGlide(float fromPitch, float toPitch, float ms) noexcept
+{
+    glideTo = toPitch;
+    if (fromPitch < 0.0f || ms <= 0.0f)
+    {
+        currentPitch = glideFrom = toPitch;
+        glideProgress = 1.0f;
+        return;
+    }
+    glideFrom = fromPitch;
+    currentPitch = fromPitch;
+    glideProgress = 0.0f;
+    glideRate = 1.0f / (ms * 0.001f * static_cast<float>(sampleRate)); // constant-time glide
+}
+
+void Voice::updateGlide(int n) noexcept
+{
+    if (glideProgress >= 1.0f)
+        return;
+    glideProgress = std::min(1.0f, glideProgress + glideRate * static_cast<float>(n));
+    currentPitch = glideFrom + (glideTo - glideFrom) * glideProgress;
+}
+
+void Voice::noteOn(const NoteStart& s, Random& rng, const VoiceContext& ctx) noexcept
 {
     const auto& p = *ctx.params;
-    note = n;
-    velocity = vel;
-    channel = ch;
-    order = ord;
+    note = s.note;
+    velocity = s.velocity;
+    channel = s.channel;
+    order = s.order;
     keyDown = true;
     sustained = false;
     killing = false;
@@ -45,7 +86,28 @@ void Voice::noteOn(int n, float vel, int ch, uint64_t ord, Random& rng, const Vo
     ampEnv.reset();
     ampEnv.setParams(envParams(p));
     ampEnv.noteOn();
-    oscA.resetPhases(p[P::OscAPhase], p[P::OscAPhaseRand], rng);
+    filter.reset();
+    filterWasOn = p.asBool(P::FilterOn);
+    for (int i = 0; i < 2; ++i)
+        osc[static_cast<size_t>(i)].resetPhases(p[kOscParams[i].phase], p[kOscParams[i].phaseRand], rng);
+    sub.resetPhases(0.0f, 0.0f, rng);
+    noise.reset(rng.nextU32());
+    lastNoiseLevel = -1.0f;
+    prevMonoA.fill(0.0f);
+    startGlide(s.glideFromPitch, static_cast<float>(s.note), s.glideMs);
+}
+
+void Voice::changeNote(const NoteStart& s, bool retriggerEnvelope) noexcept
+{
+    note = s.note;
+    velocity = s.velocity;
+    channel = s.channel;
+    order = s.order;
+    keyDown = true;
+    sustained = false;
+    startGlide(s.glideFromPitch >= 0.0f ? currentPitch : -1.0f, static_cast<float>(s.note), s.glideMs);
+    if (retriggerEnvelope || ampEnv.isReleasing())
+        ampEnv.noteOn();
 }
 
 void Voice::noteOff() noexcept
@@ -72,27 +134,135 @@ void Voice::render(const VoiceContext& ctx, float* outL, float* outR, int n) noe
     if (!killing)
         ampEnv.setParams(envParams(p));
 
-    std::fill(bufL.begin(), bufL.begin() + n, 0.0f);
-    std::fill(bufR.begin(), bufR.begin() + n, 0.0f);
+    const auto zero = [n](Buf& b) { std::fill(b.begin(), b.begin() + n, 0.0f); };
+    zero(filtL);
+    zero(filtR);
+    zero(dirL);
+    zero(dirR);
 
-    if (p.asBool(P::OscAOn) && ctx.tableA != nullptr)
+    updateGlide(n);
+    const float basePitch = currentPitch + ctx.pitchBendSemis;
+    const float invSr = 1.0f / static_cast<float>(ctx.sampleRate);
+
+    // ---- wavetable oscillators -------------------------------------------------
+    WavetableOscillator::Settings st[2];
+    bool audible[2], needed[2];
+    for (int i = 0; i < 2; ++i)
     {
-        oscA.setTable(ctx.tableA);
-        const float pitch = static_cast<float>(note) + ctx.pitchBendSemis + 12.0f * p[P::OscAOctave]
-                            + p[P::OscASemi] + p[P::OscACoarse] + 0.01f * p[P::OscAFine];
+        const auto& ids = kOscParams[i];
+        auto& s = st[i];
+        const float pitch = basePitch + 12.0f * p[ids.octave] + p[ids.semi] + p[ids.coarse] + 0.01f * p[ids.fine];
+        s.increment = midiNoteToHz(pitch) * invSr;
+        s.framePos = p[ids.wtPos];
+        s.level = p[ids.level];
+        s.pan = p[ids.pan];
+        s.unison = p.asInt(ids.unison);
+        s.detuneSemis = detuneToSemis(p[ids.detune]);
+        s.blend = p[ids.blend];
+        s.stereoSpread = p[ids.spread];
+        s.warp = warpOf(p, ids.warpMode);
+        s.warpAmount = p[ids.warpAmount];
+        audible[i] = p.asBool(ids.on) && ctx.tables[i] != nullptr;
+    }
+    const bool aNeedsB = audible[0] && usesOtherOsc(st[0].warp);
+    const bool bNeedsA = audible[1] && usesOtherOsc(st[1].warp);
+    needed[0] = audible[0] || bNeedsA;
+    needed[1] = audible[1] || aNeedsB;
+
+    auto renderOsc = [&](int i, const float* modSource) {
+        if (!needed[i] || ctx.tables[i] == nullptr)
+            return;
+        auto& s = st[i];
+        auto& o = osc[static_cast<size_t>(i)];
+        o.setTable(ctx.tables[i]);
+        s.modSource = modSource;
+        if (!audible[i])
+            s.level = 0.0f; // rendered only as a modulation source
+        auto& m = mono[static_cast<size_t>(i)];
+        std::fill(m.begin(), m.begin() + n, 0.0f);
+        const bool toFilter = p.asBool(kOscParams[i].toFilter);
+        o.render(s, toFilter ? filtL.data() : dirL.data(), toFilter ? filtR.data() : dirR.data(), m.data(), n);
+    };
+
+    if (aNeedsB && bNeedsA)
+    {
+        // Circular FM/RM: B hears A one control block late.
+        renderOsc(1, prevMonoA.data());
+        renderOsc(0, mono[1].data());
+    }
+    else if (aNeedsB)
+    {
+        renderOsc(1, nullptr);
+        renderOsc(0, mono[1].data());
+    }
+    else
+    {
+        renderOsc(0, nullptr);
+        renderOsc(1, mono[0].data());
+    }
+    if (needed[0])
+        std::copy(mono[0].begin(), mono[0].begin() + n, prevMonoA.begin());
+
+    // ---- sub oscillator --------------------------------------------------------
+    if (p.asBool(P::SubOn) && ctx.subTable != nullptr)
+    {
         WavetableOscillator::Settings s;
-        s.increment = midiNoteToHz(pitch) / static_cast<float>(ctx.sampleRate);
-        s.framePos = p[P::OscAWtPos];
-        s.level = p[P::OscALevel];
-        s.pan = p[P::OscAPan];
-        oscA.render(s, bufL.data(), bufR.data(), nullptr, n);
+        const float octaves = 1.0f + static_cast<float>(std::clamp(p.asInt(P::SubOctave), 0, 1));
+        s.increment = midiNoteToHz(basePitch - 12.0f * octaves) * invSr;
+        s.framePos = static_cast<float>(std::clamp(p.asInt(P::SubShape), 0, 3)) / 3.0f;
+        s.level = p[P::SubLevel];
+        s.pan = p[P::SubPan];
+        sub.setTable(ctx.subTable);
+        const bool toFilter = p.asBool(P::SubToFilter);
+        sub.render(s, toFilter ? filtL.data() : dirL.data(), toFilter ? filtR.data() : dirR.data(), nullptr, n);
     }
 
+    // ---- noise -----------------------------------------------------------------
+    if (p.asBool(P::NoiseOn))
+    {
+        const auto type = static_cast<NoiseType>(std::clamp(p.asInt(P::NoiseType), 0, static_cast<int>(NoiseType::Count) - 1));
+        noise.render(type, noiseBuf.data(), n);
+        float gl, gr;
+        panGains(p[P::NoisePan], gl, gr);
+        const float level = p[P::NoiseLevel];
+        const float start = lastNoiseLevel < 0.0f ? level : lastNoiseLevel;
+        lastNoiseLevel = level;
+        const bool toFilter = p.asBool(P::NoiseToFilter);
+        float* l = toFilter ? filtL.data() : dirL.data();
+        float* r = toFilter ? filtR.data() : dirR.data();
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = (start + (level - start) * static_cast<float>(i + 1) / static_cast<float>(n));
+            const float v = noiseBuf[static_cast<size_t>(i)] * g;
+            l[i] += v * gl;
+            r[i] += v * gr;
+        }
+    }
+
+    // ---- filter ----------------------------------------------------------------
+    const bool filterOn = p.asBool(P::FilterOn);
+    if (filterOn)
+    {
+        if (!filterWasOn)
+            filter.reset();
+        VoiceFilter::Settings fs;
+        fs.type = static_cast<FilterType>(std::clamp(p.asInt(P::FilterType), 0, static_cast<int>(FilterType::Count) - 1));
+        const float keyTrack = p[P::FilterKeyTrack] * (basePitch - 60.0f) / 12.0f;
+        fs.cutoffHz = p[P::FilterCutoff] * std::exp2(keyTrack);
+        fs.resonance = p[P::FilterResonance];
+        fs.drive = p[P::FilterDrive];
+        fs.mix = p[P::FilterMix];
+        filter.process(fs, filtL.data(), filtR.data(), n);
+    }
+    filterWasOn = filterOn;
+
+    // ---- amplitude envelope & output --------------------------------------------
     ampEnv.process(env.data(), n);
     for (int i = 0; i < n; ++i)
     {
-        outL[i] += bufL[static_cast<size_t>(i)] * env[static_cast<size_t>(i)];
-        outR[i] += bufR[static_cast<size_t>(i)] * env[static_cast<size_t>(i)];
+        const auto ui = static_cast<size_t>(i);
+        outL[i] += (filtL[ui] + dirL[ui]) * env[ui];
+        outR[i] += (filtR[ui] + dirR[ui]) * env[ui];
     }
 
     if (!ampEnv.isActive())

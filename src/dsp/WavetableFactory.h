@@ -20,6 +20,9 @@ public:
     /** Thread-safe, allocates: never call from the audio thread. */
     static WavetablePtr get(int index);
 
+    /** 4-frame band-limited table for the sub oscillator: sine, triangle, saw, square. */
+    static WavetablePtr getSubTable();
+
     /** Generates the raw frames (numFrames * kSize samples) without mip-mapping. */
     static std::vector<float> generateRawFrames(int index, int numFrames = kFramesPerTable);
 };
