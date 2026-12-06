@@ -61,8 +61,48 @@ void Knob::paint(juce::Graphics& g)
                                       range.endAngleRadians, *this);
 }
 
+ModSource Knob::sourceFromDescription(const juce::var& description)
+{
+    const auto text = description.toString();
+    if (!text.startsWith("modsrc:"))
+        return ModSource::None;
+    const int index = text.fromFirstOccurrenceOf(":", false, false).getIntValue();
+    return index > 0 && index < kNumModSources ? static_cast<ModSource>(index) : ModSource::None;
+}
+
+bool Knob::isInterestedInDragSource(const SourceDetails& d)
+{
+    return onModSourceDropped != nullptr && isEnabled() && sourceFromDescription(d.description) != ModSource::None;
+}
+
+void Knob::itemDragEnter(const SourceDetails&)
+{
+    dropHighlight = true;
+    repaint();
+}
+
+void Knob::itemDragExit(const SourceDetails&)
+{
+    dropHighlight = false;
+    repaint();
+}
+
+void Knob::itemDropped(const SourceDetails& d)
+{
+    dropHighlight = false;
+    repaint();
+    if (const auto src = sourceFromDescription(d.description); src != ModSource::None && onModSourceDropped)
+        onModSourceDropped(src);
+}
+
 void Knob::mouseDown(const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        if (onContextMenu)
+            onContextMenu();
+        return;
+    }
     lastDragY = e.position.y;
     dragProportion = static_cast<float>(valueToProportionOfLength(getValue()));
     juce::Slider::mouseDown(e); // starts the host gesture (attachment listens for drag start)
@@ -70,7 +110,7 @@ void Knob::mouseDown(const juce::MouseEvent& e)
 
 void Knob::mouseDrag(const juce::MouseEvent& e)
 {
-    if (!isEnabled())
+    if (!isEnabled() || e.mods.isPopupMenu())
         return;
     const float dy = lastDragY - e.position.y;
     lastDragY = e.position.y;
@@ -81,6 +121,8 @@ void Knob::mouseDrag(const juce::MouseEvent& e)
 
 void Knob::mouseUp(const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+        return;
     juce::Slider::mouseUp(e); // ends the gesture
 }
 

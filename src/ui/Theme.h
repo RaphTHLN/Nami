@@ -68,7 +68,7 @@ inline constexpr float kElevationSmall = 3.0f;
 
 // ---- Geometry ------------------------------------------------------------------------
 inline constexpr int kDesignWidth = 1280;
-inline constexpr int kDesignHeight = 800;
+inline constexpr int kDesignHeight = 920;
 inline constexpr float kMinScale = 0.75f, kMaxScale = 2.0f;
 
 inline constexpr float kCardRadius = 22.0f;

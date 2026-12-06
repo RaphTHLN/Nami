@@ -93,6 +93,17 @@ void NamiProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
 
     fxChain.setOrder(dsp::fx::unpackFxOrder(fxOrderPacked.load(std::memory_order_acquire)));
 
+    // Virtual keyboard / wheels: applied at the start of the block.
+    {
+        const auto scope = uiMidiFifo.read(uiMidiFifo.getNumReady());
+        auto apply = [this](int start, int count) {
+            for (int i = start; i < start + count; ++i)
+                engine.handleExternalMidi(uiMidiEvents[static_cast<size_t>(i)].bytes, uiMidiEvents[static_cast<size_t>(i)].size);
+        };
+        apply(scope.startIndex1, scope.blockSize1);
+        apply(scope.startIndex2, scope.blockSize2);
+    }
+
     // Render in pieces that fit the pre-allocated stereo scratch buffers:
     // voices -> global FX chain -> output (summed to mono if needed).
     const int chunk = static_cast<int>(scratchL.size());
@@ -122,6 +133,11 @@ void NamiProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
 
     masterGain.setTargetValue(dsp::dbToGain(values[P::MasterVolume]));
     masterGain.applyGain(buffer, numSamples);
+
+    for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+        outputPeak[static_cast<size_t>(ch)].store(buffer.getMagnitude(ch, 0, numSamples), std::memory_order_relaxed);
+    if (numChannels == 1)
+        outputPeak[1].store(outputPeak[0].load(std::memory_order_relaxed), std::memory_order_relaxed);
 }
 
 void NamiProcessor::updateWavetables()
@@ -328,6 +344,29 @@ void NamiProcessor::loadLfoShapesFromState()
         const auto str = tree.getProperty(lfoShapeProperty(i)).toString();
         setLfoShape(i, str.isNotEmpty() ? dsp::LfoShape::fromString(str) : defaultLfoShape(i));
     }
+}
+
+void NamiProcessor::pushUiMidi(const juce::MidiMessage& m)
+{
+    const int size = m.getRawDataSize();
+    if (size < 1 || size > 3)
+        return;
+    const auto scope = uiMidiFifo.write(1);
+    if (scope.blockSize1 + scope.blockSize2 == 0)
+        return; // full: drop (the UI can always send again)
+    auto& e = uiMidiEvents[static_cast<size_t>(scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)];
+    std::memcpy(e.bytes, m.getRawData(), static_cast<size_t>(size));
+    e.size = static_cast<uint8_t>(size);
+}
+
+float NamiProcessor::getUiScale() const
+{
+    return std::clamp(static_cast<float>(apvts.state.getProperty("uiScale", 1.0)), 0.75f, 2.0f);
+}
+
+void NamiProcessor::setUiScale(float scale)
+{
+    apvts.state.setProperty("uiScale", std::clamp(scale, 0.75f, 2.0f), nullptr);
 }
 
 void NamiProcessor::setFxOrder(const dsp::fx::FxOrder& order)

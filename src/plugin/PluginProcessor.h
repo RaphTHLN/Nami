@@ -45,6 +45,8 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState& getState() noexcept { return apvts; }
+    /** Plain value of a parameter through the cached atomic (no id lookup; any thread). */
+    float paramValue(P p) const noexcept { return binding.raw(p)->load(std::memory_order_relaxed); }
 
     // ---- Wavetables (message thread) -----------------------------------------
     /** Re-reads the table-selection parameters and publishes changed tables.
@@ -72,6 +74,17 @@ public:
     // ---- FX order (message thread; lock-free hand-off to the audio thread) -----
     void setFxOrder(const dsp::fx::FxOrder& order);
     dsp::fx::FxOrder getFxOrder() const noexcept;
+
+    // ---- UI -> audio MIDI (virtual keyboard, wheels): lock-free FIFO ------------
+    /** Message thread. Short messages only (note, CC, bend, pressure); dropped if full. */
+    void pushUiMidi(const juce::MidiMessage& message);
+
+    // ---- Metering (written by the audio thread, read by the UI) ---------------
+    float getOutputPeak(int channel) const noexcept { return outputPeak[static_cast<size_t>(channel & 1)].load(std::memory_order_relaxed); }
+
+    // ---- Editor size (stored with the session) --------------------------------
+    float getUiScale() const;
+    void setUiScale(float scale);
 
     /** Read-only access for UI feedback (live modulation values are atomics). */
     const dsp::SynthEngine& getEngine() const noexcept { return engine; }
@@ -106,6 +119,16 @@ private:
     std::vector<float> scratchL, scratchR;
     dsp::fx::FxChain fxChain;
     ParamValues fxValues;
+    struct UiMidiEvent
+    {
+        uint8_t bytes[3] {};
+        uint8_t size = 0;
+    };
+    static constexpr int kUiMidiCapacity = 512;
+    juce::AbstractFifo uiMidiFifo { kUiMidiCapacity };
+    std::array<UiMidiEvent, kUiMidiCapacity> uiMidiEvents {};
+    std::array<std::atomic<float>, 2> outputPeak {};
+
     std::atomic<uint64_t> fxOrderPacked { dsp::fx::packFxOrder(dsp::fx::kDefaultFxOrder) };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NamiProcessor)

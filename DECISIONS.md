@@ -95,3 +95,10 @@ Format : **contexte → décision (pourquoi)**.
 - **Typographie** → Montserrat SemiBold/Bold (géométrique, comme le kit de référence) et Noto Sans Mono pour les valeurs. Les deux sont sous SIL OFL et embarquées.
 - **Contraste** → texte `#555A7C` sur la surface : 5,6:1. Titres : 9,1:1. Le gris clair (3,4:1) n'est utilisé que pour les légendes non essentielles.
 - **Performance** → les ombres floues sont coûteuses : les cartes de module sont mises en cache (`setBufferedToImage`) et ne sont redessinées qu'au redimensionnement.
+
+- **Pages plutôt que tiroirs superposés** → la matrice et les effets occupent la zone des modules (Synth / Matrix / FX), avec une entrée animée façon tiroir. L'en-tête et le clavier restent visibles. Une matrice de 32 lignes et 9 cartes d'effets ne tiennent pas lisiblement dans un tiroir partiel à 100 %.
+- **Canevas de conception fixe 1280 × 920, mis à l'échelle par une transformation** → une seule mise en page pour toutes les tailles de 75 à 200 %. La taille est mémorisée dans la session et bornée à l'écran au démarrage.
+- **Pas d'OpenGL** → le rendu logiciel de JUCE suffit une fois les reliefs statiques mis en cache en bitmap (environ 4–5 % d'un cœur au repos). Un contexte OpenGL apporte des problèmes connus selon les hôtes et sous Linux, sans gain mesurable ici.
+- **LFO Trig / Env sans note** → pas de tête de lecture : ces LFO n'existent que dans une voix. Les LFO Free tournent en permanence.
+- **Modulation par glisser-déposer** → lâcher une source sur un knob crée un slot dans la matrice (le premier libre, ou celui qui fait déjà ce routage) avec un amount de 50 %. Le réglage fin se fait dans la page Matrix ; le clic droit sur un knob retire une modulation.
+- **Clavier virtuel et molettes** → leurs messages MIDI passent par une FIFO sans verrou (512 événements), appliquée en début de bloc audio.

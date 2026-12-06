@@ -69,6 +69,7 @@ public:
 
     /** Modulation state of the last rendered sub-block (for UI feedback). */
     const ModSourceValues& getSourceValues() const noexcept { return sources; }
+    float getLfoPhase(int lfo) const noexcept { return lfos[static_cast<size_t>(std::clamp(lfo, 0, kNumLfos - 1))].getPhase(); }
     const std::array<float, kNumModDestinations>& getModulatedNorms() const noexcept { return modNorms; }
     const ParamValues& getModulatedParams() const noexcept { return local; }
 

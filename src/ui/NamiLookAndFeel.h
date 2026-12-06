@@ -24,6 +24,10 @@ public:
     void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
 
     void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
+    void fillTextEditorBackground(juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
+    void drawScrollbar(juce::Graphics&, juce::ScrollBar&, int x, int y, int width, int height, bool isScrollbarVertical,
+                       int thumbStartPosition, int thumbSize, bool isMouseOver, bool isMouseDown) override;
     juce::Font getPopupMenuFont() override;
 
     /** The knob body: inset well, glowing value arc, raised dome with an accent dot. */

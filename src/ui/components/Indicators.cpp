@@ -30,9 +30,7 @@ void Readout::draw(juce::Graphics& g, juce::Rectangle<float> b, const juce::Stri
 {
     using namespace theme;
     const auto r = b.reduced(4.0f);
-    juce::Path pill;
-    pill.addRoundedRectangle(r, std::min(r.getHeight() * 0.5f, 12.0f));
-    materials::inset(g, pill, 3.0f);
+    materials::insetRounded(g, r, 12.0f, 3.0f);
 
     auto text = r.reduced(14.0f, 0.0f);
     if (value.isNotEmpty())

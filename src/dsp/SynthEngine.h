@@ -76,6 +76,9 @@ public:
     /** Pitch (MIDI note, fractional during glide) of the newest sounding voice, or -1. */
     float getNewestVoicePitch() const noexcept;
 
+    /** Applies a raw MIDI message immediately (UI keyboard / wheels, audio thread). */
+    void handleExternalMidi(const uint8_t* data, int size) noexcept { handleMidiBytes(data, size); }
+
     // Direct note API (used by tests and by the MIDI parser).
     void noteOn(int channel, int note, float velocity) noexcept;
     void noteOff(int channel, int note) noexcept;

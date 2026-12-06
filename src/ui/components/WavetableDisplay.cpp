@@ -87,27 +87,34 @@ void WavetableDisplay::paint(juce::Graphics& g)
 {
     using namespace theme;
     const auto b = getLocalBounds().toFloat().reduced(4.0f);
+    const auto plot = b.reduced(16.0f, 12.0f);
+
+    // Well, grid and the ghost stack only change with the table: cached bitmap.
+    const auto key = "wtStack|" + juce::String::toHexString(static_cast<juce::int64>(reinterpret_cast<juce::pointer_sized_int>(table.get())))
+                     + "|" + juce::String(static_cast<int>(frames.size()));
+    materials::drawCached(g, b, key, [this, plot, b](juce::Graphics& ig, juce::Rectangle<float> local) {
+        juce::Path w;
+        w.addRoundedRectangle(local, kWellRadius);
+        materials::inset(ig, w, 5.0f);
+        ig.reduceClipRegion(w);
+        ig.setColour(colour::shadowDark.withAlpha(0.35f));
+        for (float x = 16.0f; x < local.getRight() - 8.0f; x += 16.0f)
+            for (float y = 14.0f; y < local.getBottom() - 8.0f; y += 16.0f)
+                ig.fillEllipse(x - 0.7f, y - 0.7f, 1.4f, 1.4f);
+        const auto localPlot = plot.translated(-b.getX(), -b.getY());
+        const int count = static_cast<int>(frames.size());
+        for (int k = count - 1; k >= 0; --k)
+        {
+            const float depth = count > 1 ? static_cast<float>(k) / static_cast<float>(count - 1) : 0.0f;
+            ig.setColour(colour::traceGhost.withAlpha(0.18f + 0.30f * (1.0f - depth)));
+            ig.strokePath(framePath(frames[static_cast<size_t>(k)], localPlot, depth), juce::PathStrokeType(0.9f));
+        }
+    });
+
     juce::Path well;
     well.addRoundedRectangle(b, kWellRadius);
-    materials::inset(g, well, 5.0f);
-
     juce::Graphics::ScopedSaveState state(g);
     g.reduceClipRegion(well);
-
-    // Dotted grid.
-    g.setColour(colour::shadowDark.withAlpha(0.35f));
-    for (float x = b.getX() + 16.0f; x < b.getRight() - 8.0f; x += 16.0f)
-        for (float y = b.getY() + 14.0f; y < b.getBottom() - 8.0f; y += 16.0f)
-            g.fillEllipse(x - 0.7f, y - 0.7f, 1.4f, 1.4f);
-
-    const auto plot = b.reduced(16.0f, 12.0f);
-    const int count = static_cast<int>(frames.size());
-    for (int k = count - 1; k >= 0; --k)
-    {
-        const float depth = count > 1 ? static_cast<float>(k) / static_cast<float>(count - 1) : 0.0f;
-        g.setColour(colour::traceGhost.withAlpha(0.18f + 0.30f * (1.0f - depth)));
-        g.strokePath(framePath(frames[static_cast<size_t>(k)], plot, depth), juce::PathStrokeType(0.9f));
-    }
 
     if (table == nullptr)
         return;

@@ -101,7 +101,8 @@ void SynthEngine::publishLiveValues() noexcept
     for (int k = 0; k < kNumLfos; ++k)
     {
         const bool free = smoothed.asInt(lfoParam(k, LfoField::Mode)) == static_cast<int>(LfoMode::Free);
-        liveLfoPhase[static_cast<size_t>(k)].store(free || v == nullptr ? freeLfoPhase[static_cast<size_t>(k)] : -1.0f,
+        // Free LFOs always run; Trig / Env LFOs only exist inside a voice (-1 = idle).
+        liveLfoPhase[static_cast<size_t>(k)].store(free ? freeLfoPhase[static_cast<size_t>(k)] : (v != nullptr ? v->getLfoPhase(k) : -1.0f),
                                                    std::memory_order_relaxed);
     }
 }

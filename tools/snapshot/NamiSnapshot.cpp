@@ -16,21 +16,6 @@ void setParam(NamiProcessor& p, const juce::String& id, float plainValue)
         param->setValueNotifyingHost(param->convertTo0to1(plainValue));
 }
 
-/** The OSC A card on the editor backdrop. */
-class MockupFrame final : public juce::Component
-{
-public:
-    explicit MockupFrame(NamiProcessor& proc) : panel(proc, 0)
-    {
-        addAndMakeVisible(panel);
-        setSize(ui::OscPanel::kWidth + 2 * kFrame, ui::OscPanel::kHeight + 2 * kFrame);
-    }
-    void paint(juce::Graphics& g) override { ui::materials::drawBackdrop(g, getLocalBounds().toFloat()); }
-    void resized() override { panel.setBounds(kFrame, kFrame, ui::OscPanel::kWidth, ui::OscPanel::kHeight); }
-
-    ui::OscPanel panel;
-    static constexpr int kFrame = 14;
-};
 } // namespace
 
 int main(int argc, char** argv)
@@ -84,10 +69,20 @@ int main(int argc, char** argv)
         juce::PNGImageFormat().writeImageToStream(image, out);
         std::printf("wrote %s (%dx%d)\n", file.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
     };
-    for (float scale : { 1.0f, 2.0f })
-        write("editor", scale);
+    editor->setScale(1.0f);
+    editor->refreshAll();
+    write("editor", 1.0f);
+    write("editor", 2.0f);
+    editor->setPage(NamiEditor::MatrixPage, false);
+    write("matrix", 1.0f);
+    editor->setPage(NamiEditor::FxPage, false);
+    write("fx", 1.0f);
+    editor->setPage(NamiEditor::SynthPage, false);
+    editor->showPresetBrowser(true);
+    write("presets", 1.0f);
+    editor->showPresetBrowser(false);
     editor->showCredits(true);
-    write("credits", 2.0f);
+    write("credits", 1.0f);
     editor.reset();
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     return 0;

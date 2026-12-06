@@ -12,8 +12,10 @@ namespace nami::ui
       - mouse wheel steps (Shift = fine)
       - keyboard: Up/Down/Left/Right step, Page Up/Down coarse, Home = default
     The tooltip shows name, value and unit. Modulation rings show, per routed
-    source, the depth (arc from the knob value) and the live modulated value. */
-class Knob : public juce::Slider
+    source, the depth (arc from the knob value) and the live modulated value.
+    Modulation sources dragged from a ModSourceHandle can be dropped on the knob
+    (see onModSourceDropped); right-click opens onContextMenu. */
+class Knob : public juce::Slider, public juce::DragAndDropTarget
 {
 public:
     enum class Size
@@ -56,6 +58,19 @@ public:
     void focusGained(FocusChangeType) override { repaint(); }
     void focusLost(FocusChangeType) override { repaint(); }
 
+    // Drag-and-drop of modulation sources ("modsrc:<index>" descriptions).
+    std::function<void(ModSource)> onModSourceDropped;
+    std::function<void()> onContextMenu;
+    bool isInterestedInDragSource(const SourceDetails&) override;
+    void itemDragEnter(const SourceDetails&) override;
+    void itemDragExit(const SourceDetails&) override;
+    void itemDropped(const SourceDetails&) override;
+    bool isDropHighlighted() const noexcept { return dropHighlight; }
+
+    /** Parses a drag description; ModSource::None when it is not a mod source. */
+    static ModSource sourceFromDescription(const juce::var& description);
+    static juce::String descriptionFor(ModSource s) { return "modsrc:" + juce::String(static_cast<int>(s)); }
+
     static constexpr float kDragPixels = 240.0f;
     static constexpr float kFineFactor = 8.0f;
 
@@ -69,5 +84,6 @@ private:
     float lastDragY = 0.0f;
     float dragProportion = 0.0f; ///< accumulated during a drag so stepped parameters move smoothly
     std::vector<ModRing> modRings;
+    bool dropHighlight = false;
 };
 } // namespace nami::ui

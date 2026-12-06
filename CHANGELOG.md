@@ -4,6 +4,50 @@ Toutes les évolutions notables sont consignées ici (format [Keep a Changelog](
 
 ## [Non publié]
 
+### Phase 6 — Interface complète
+- Style néomorphique / futuriste (demande utilisateur), logo Nami et page de crédits.
+- Page **Synth** :
+  - Oscillateurs A et B, avec routage « → Filter ».
+  - Sub / Noise.
+  - Filtre, avec courbe de réponse déplaçable (glisser = cutoff / résonance).
+  - Enveloppes 1–4, avec points déplaçables et niveau en direct.
+  - LFO 1–4 :
+    - Éditeur dessinable : points, courbes, formes prédéfinies, grille.
+    - Tête de lecture en direct.
+  - 4 macros.
+- Page **Matrix** : les 32 slots (source, aux, destination groupée, amount, courbe, bipolaire, effacer), avec activité des sources en direct.
+- Page **FX** :
+  - Chaîne réordonnable par glisser-déposer ou au clavier (Alt + flèches).
+  - 9 cartes d'effets réorganisées en animation selon l'ordre de la chaîne.
+- **Modulation par glisser-déposer** :
+  - Une poignée sur les enveloppes, les LFO et les macros se lâche sur n'importe quel knob modulable.
+  - Clic droit sur un knob pour retirer une modulation.
+  - Anneaux colorés par source.
+- **En-tête** :
+  - Navigation entre les pages.
+  - Barre de presets : favori, précédent / suivant, sauvegarde.
+  - Navigateur de presets : recherche, catégories, tags, favoris, suppression des presets utilisateur.
+  - Volume général et VU-mètre stéréo.
+  - Zoom.
+- **Bas de fenêtre** :
+  - Clavier virtuel (C2–C7, vélocité selon la hauteur du clic).
+  - Molettes pitch (à retour) et mod.
+  - Réglages de voix.
+  - Le MIDI de l'interface passe par une FIFO sans verrou vers l'audio.
+- **Fenêtre** :
+  - Redimensionnable de 75 à 200 % à ratio fixe.
+  - Taille mémorisée dans la session.
+  - Rafraîchissement à 60 Hz.
+- **Performance** :
+  - Les reliefs statiques (cartes, puits, dômes de knobs, courbes) sont mis en cache en bitmap.
+  - Lectures des paramètres sans recherche par identifiant.
+  - Coût de l'interface au repos : environ 4–5 % d'un cœur, audio compris.
+- **Accessibilité** :
+  - Titres et descriptions sur les contrôles.
+  - Sélecteurs et molettes exposés aux lecteurs d'écran.
+  - Navigation au clavier : knobs, sélecteurs, chaîne d'effets.
+- Tests : routage de la matrice, modèle de réponse du filtre, axe temporel de l'enveloppe, évaluation de l'LFO identique à la table audio, FIFO MIDI de l'interface, construction de l'éditeur, pages et zoom.
+
 ### Phase 5 — Effets et presets
 - 9 effets globaux réordonnables, chacun avec On et Mix : Distortion (7 modèles, ×4 OS), Chorus, Phaser (4 à 12 étages), Flanger, Delay (ping-pong, sync, feedback saturé), Reverb FDN 8 lignes, Compressor (Single et OTT 3 bandes), EQ 3 bandes, Filter FX.
 - 17 destinations de modulation FX (évaluées depuis la voix la plus récente ou les sources globales).

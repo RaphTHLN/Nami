@@ -32,6 +32,18 @@ void strokeWithGlow(juce::Graphics& g, const juce::Path& p, juce::Colour c, floa
 /** Indigo -> cyan gradient across `area` (values, traces). */
 juce::ColourGradient accentGradient(juce::Rectangle<float> area);
 
+/** Draws `painter`'s output through a bitmap cache keyed by `key`, the area's
+    size and the physical pixel scale. Blurred shadows are expensive and most
+    widgets repaint at up to 60 Hz while their relief never changes: anything
+    static (wells, domes, insets) goes through here. `painter` draws in local
+    coordinates (0, 0, area width, area height). Message thread only. */
+void drawCached(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& key,
+                const std::function<void(juce::Graphics&, juce::Rectangle<float>)>& painter);
+
+/** Cached inset rounded rectangle (corner = min(radius, h / 2)). */
+void insetRounded(juce::Graphics& g, juce::Rectangle<float> r, float radius, float depth,
+                  juce::Colour floor = theme::colour::surfaceDeep);
+
 /** Standard power glyph (IEC 5009). */
 void drawPowerIcon(juce::Graphics& g, juce::Point<float> centre, float size, juce::Colour colour, float stroke = 1.6f);
 } // namespace materials

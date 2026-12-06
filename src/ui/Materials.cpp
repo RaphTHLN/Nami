@@ -1,3 +1,4 @@
+#include <map>
 #include "ui/Materials.h"
 
 namespace nami::ui::materials
@@ -109,6 +110,45 @@ void strokeWithGlow(juce::Graphics& g, const juce::Path& p, juce::Colour c, floa
 juce::ColourGradient accentGradient(juce::Rectangle<float> a)
 {
     return juce::ColourGradient(colour::accent, a.getX(), a.getBottom(), colour::accent2, a.getRight(), a.getY(), false);
+}
+
+void drawCached(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& key,
+                const std::function<void(juce::Graphics&, juce::Rectangle<float>)>& painter)
+{
+    if (area.isEmpty())
+        return;
+    const float scale = std::max(0.25f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto fullKey = key + "|" + juce::String(area.getWidth(), 2) + "x" + juce::String(area.getHeight(), 2) + "@"
+                         + juce::String(scale, 3);
+    static std::map<juce::String, juce::Image> cache;
+    auto it = cache.find(fullKey);
+    if (it == cache.end())
+    {
+        if (cache.size() > 512)
+            cache.clear(); // bounded: sizes only change on resize / zoom
+        juce::Image img(juce::Image::ARGB, std::max(1, juce::roundToInt(std::ceil(area.getWidth() * scale))),
+                        std::max(1, juce::roundToInt(std::ceil(area.getHeight() * scale))), true);
+        {
+            juce::Graphics ig(img);
+            ig.addTransform(juce::AffineTransform::scale(scale));
+            painter(ig, { 0.0f, 0.0f, area.getWidth(), area.getHeight() });
+        }
+        it = cache.emplace(fullKey, std::move(img)).first;
+    }
+    juce::Graphics::ScopedSaveState state(g);
+    g.setOpacity(1.0f);
+    g.drawImageTransformed(it->second, juce::AffineTransform::scale(1.0f / scale).translated(area.getX(), area.getY()));
+}
+
+void insetRounded(juce::Graphics& g, juce::Rectangle<float> r, float radius, float depth, juce::Colour floor)
+{
+    const float corner = std::min(radius, r.getHeight() * 0.5f);
+    drawCached(g, r, "inset|" + juce::String(corner, 2) + "|" + juce::String(depth, 2) + "|" + floor.toString(),
+               [&](juce::Graphics& ig, juce::Rectangle<float> local) {
+                   juce::Path p;
+                   p.addRoundedRectangle(local, corner);
+                   inset(ig, p, depth, floor);
+               });
 }
 
 void drawPowerIcon(juce::Graphics& g, juce::Point<float> c, float size, juce::Colour col, float stroke)

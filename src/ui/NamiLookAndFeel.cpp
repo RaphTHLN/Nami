@@ -29,6 +29,22 @@ NamiLookAndFeel::NamiLookAndFeel()
     setColour(juce::PopupMenu::highlightedBackgroundColourId, colour::accent.withAlpha(0.14f));
     setColour(juce::PopupMenu::highlightedTextColourId, colour::accent);
     setColour(juce::ResizableWindow::backgroundColourId, colour::surface);
+    setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    setColour(juce::TextEditor::textColourId, colour::textStrong);
+    setColour(juce::TextEditor::highlightColourId, colour::accent.withAlpha(0.25f));
+    setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+    setColour(juce::TextEditor::focusedOutlineColourId, colour::accent.withAlpha(0.6f));
+    setColour(juce::CaretComponent::caretColourId, colour::accent);
+    setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+    setColour(juce::ScrollBar::thumbColourId, colour::accent.withAlpha(0.45f));
+    setColour(juce::AlertWindow::backgroundColourId, colour::surface);
+    setColour(juce::AlertWindow::textColourId, colour::textStrong);
+    setColour(juce::AlertWindow::outlineColourId, colour::shadowDark);
+    setColour(juce::ComboBox::backgroundColourId, colour::surfaceDeep);
+    setColour(juce::ComboBox::textColourId, colour::textStrong);
+    setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    setColour(juce::ComboBox::arrowColourId, colour::textDim);
+    setColour(juce::HyperlinkButton::textColourId, colour::accent);
     setDefaultSansSerifTypeface(theme::font(Face::Label, 12.0f).getTypefacePtr());
 }
 
@@ -39,10 +55,12 @@ void NamiLookAndFeel::drawKnob(juce::Graphics& g, juce::Rectangle<float> b, floa
     const auto c = b.getCentre();
     const float R = b.getWidth() * 0.5f;
 
-    // 1. Inset well.
-    juce::Path well;
-    well.addEllipse(b);
-    materials::inset(g, well, std::max(2.5f, R * 0.12f));
+    // 1. Inset well (cached: its blurred shadows never change).
+    materials::drawCached(g, b, "knobWell", [R](juce::Graphics& ig, juce::Rectangle<float> local) {
+        juce::Path well;
+        well.addEllipse(local);
+        materials::inset(ig, well, std::max(2.5f, R * 0.12f));
+    });
 
     // 2. Track + glowing value arc inside the well.
     const float arcR = R * 0.84f;
@@ -66,9 +84,14 @@ void NamiLookAndFeel::drawKnob(juce::Graphics& g, juce::Rectangle<float> b, floa
 
     // 3. Raised dome.
     const float domeR = R * 0.62f;
-    juce::Path dome;
-    dome.addEllipse(juce::Rectangle<float>(domeR * 2.0f, domeR * 2.0f).withCentre(c));
-    materials::raised(g, dome, std::max(2.5f, R * 0.13f), true);
+    const float domeElev = std::max(2.5f, R * 0.13f);
+    const float pad = domeElev * 3.0f;
+    const auto domeArea = juce::Rectangle<float>(domeR * 2.0f, domeR * 2.0f).withCentre(c).expanded(pad);
+    materials::drawCached(g, domeArea, "knobDome", [domeElev, pad](juce::Graphics& ig, juce::Rectangle<float> local) {
+        juce::Path dome;
+        dome.addEllipse(local.reduced(pad));
+        materials::raised(ig, dome, domeElev, true);
+    });
 
     // 4. Indicator: small glowing accent dot near the dome's rim.
     const auto dot = polar(c, domeR * 0.68f, to);
@@ -129,6 +152,13 @@ void NamiLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w, i
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre(p));
             }
             ringR += 3.4f;
+        }
+
+        if (knob->isDropHighlighted())
+        {
+            juce::Path target;
+            target.addEllipse(bounds.expanded(5.0f));
+            materials::strokeWithGlow(g, target, colour::accent2, 2.0f, 8.0f, 0.5f);
         }
 
         auto labelArea = slider.getLocalBounds().toFloat().removeFromBottom(kKnobLabelHeight);
@@ -207,6 +237,31 @@ void NamiLookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& text, i
     g.fillRoundedRectangle(r.withWidth(3.0f).reduced(0.0f, 7.0f).translated(6.0f, 0.0f), 1.5f);
     materials::drawText(g, text, r.withTrimmedLeft(16.0f), juce::Justification::centredLeft, colour::textStrong,
                         Face::Label, 13.0f, false);
+}
+
+void NamiLookAndFeel::fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor&)
+{
+    const auto r = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(2.0f);
+    juce::Path pill;
+    pill.addRoundedRectangle(r, std::min(r.getHeight() * 0.5f, 12.0f));
+    materials::inset(g, pill, 2.5f);
+}
+
+void NamiLookAndFeel::drawTextEditorOutline(juce::Graphics& g, int width, int height, juce::TextEditor& editor)
+{
+    if (!editor.hasKeyboardFocus(true))
+        return;
+    const auto r = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(2.0f);
+    g.setColour(colour::accent.withAlpha(0.6f));
+    g.drawRoundedRectangle(r, std::min(r.getHeight() * 0.5f, 12.0f), 1.2f);
+}
+
+void NamiLookAndFeel::drawScrollbar(juce::Graphics& g, juce::ScrollBar&, int x, int y, int width, int height, bool vertical,
+                                    int thumbStart, int thumbSize, bool over, bool down)
+{
+    auto thumb = vertical ? juce::Rectangle<int>(x, thumbStart, width, thumbSize) : juce::Rectangle<int>(thumbStart, y, thumbSize, height);
+    g.setColour(colour::accent.withAlpha(down ? 0.7f : (over ? 0.55f : 0.35f)));
+    g.fillRoundedRectangle(thumb.toFloat().reduced(1.5f), 3.0f);
 }
 
 void NamiLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
