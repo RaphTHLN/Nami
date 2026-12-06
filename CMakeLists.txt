@@ -51,7 +51,8 @@ target_link_libraries(NamiCore INTERFACE
 
 # Embedded resources (factory presets, fonts...). Built from resources/.
 file(GLOB_RECURSE NAMI_RESOURCE_FILES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json)
+    ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/*.ttf)
 list(APPEND NAMI_RESOURCE_FILES ${CMAKE_CURRENT_SOURCE_DIR}/resources/README.md)
 juce_add_binary_data(NamiResources NAMESPACE NamiData SOURCES ${NAMI_RESOURCE_FILES})
 set_target_properties(NamiResources PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -105,4 +106,9 @@ endif()
 
 if(NAMI_BUILD_BENCHMARKS)
     add_subdirectory(bench)
+endif()
+
+option(NAMI_BUILD_TOOLS "Build developer tools (UI snapshot renderer)" ON)
+if(NAMI_BUILD_TOOLS)
+    add_subdirectory(tools/snapshot)
 endif()
