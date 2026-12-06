@@ -6,7 +6,7 @@
 
 namespace nami
 {
-/** Phase 6 preview editor: walnut cheek + aluminium frame + the OSC A module
+/** Phase 6 preview editor: the OSC A module card on the neumorphic backdrop
     (interactive, bound to the parameters). The full layout replaces it. */
 class NamiEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -23,7 +23,7 @@ private:
     ui::NamiLookAndFeel lookAndFeel;
     juce::TooltipWindow tooltips { this, 600 };
     ui::OscPanel oscPanel;
-    static constexpr int kFrame = 18;
+    static constexpr int kFrame = 14;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NamiEditor)
 };
 } // namespace nami

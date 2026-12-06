@@ -4,34 +4,35 @@
 
 namespace nami::ui
 {
-/** Procedural surface materials. Textures are rendered once per (size, scale)
-    into cached images; all functions are message-thread only. */
+/** Neumorphic drawing primitives. Every element is moulded from the same
+    surface: `raised` pushes a shape out (light shadow top-left, dark shadow
+    bottom-right), `inset` presses it in (the same shadows inside the shape). */
 namespace materials
 {
-/** Brushed aluminium: horizontal grain (long horizontal correlation, short
-    vertical) plus an anisotropic sheen band that brightens towards the light. */
-void drawBrushedMetal(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour base, float grainStrength,
-                      float scale, uint32_t seed);
+/** Editor background: flat surface with very soft large discs (depth cue). */
+void drawBackdrop(juce::Graphics& g, juce::Rectangle<float> area);
 
-/** Walnut side cheek: flowing grain lines, pores, satin varnish highlight. */
-void drawWalnut(juce::Graphics& g, juce::Rectangle<float> area, float scale, uint32_t seed);
+/** Raised shape with dual soft shadows. `convex` adds a dome gradient (buttons,
+    knobs); flat cards keep a subtle top-left sheen only. */
+void raised(juce::Graphics& g, const juce::Path& shape, float elevation, bool convex = false,
+            juce::Colour fill = theme::colour::surface);
 
-/** A recessed anodised module plate (bevel lit from the top-left). */
-void drawPlate(juce::Graphics& g, juce::Rectangle<float> area, float scale, uint32_t seed);
+/** Inset (pressed) shape: floor colour plus inner dual shadows. */
+void inset(juce::Graphics& g, const juce::Path& shape, float depth, juce::Colour floor = theme::colour::surfaceDeep);
 
-/** Phillips screw head, slot rotated by `angle`. */
-void drawScrew(juce::Graphics& g, juce::Point<float> centre, float diameter, float angle);
+/** Text in one of the theme faces; `caps` gives tracked uppercase captions. */
+void drawText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Justification just,
+              juce::Colour colour = theme::colour::text, theme::Face face = theme::Face::Label,
+              float size = theme::kLabelSize, bool caps = true);
 
-/** Soft drop shadow of a shape lit from the top-left. */
-void drawDropShadow(juce::Graphics& g, const juce::Path& shape, float elevation, float opacity = 0.45f);
-
-/** Tracked, uppercase silkscreen text. */
-void drawSilkscreen(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area,
-                    juce::Justification just, juce::Colour colour = theme::colour::silkscreen,
-                    theme::Face face = theme::Face::Label, float size = theme::kLabelSize);
-
-/** Additive glow (bloom) for emissive elements: concentric soft strokes. */
+/** Additive glow for emissive traces: soft wide strokes under a crisp core. */
 void strokeWithGlow(juce::Graphics& g, const juce::Path& p, juce::Colour c, float coreWidth, float glowWidth,
                     float glowAlpha);
+
+/** Indigo -> cyan gradient across `area` (values, traces). */
+juce::ColourGradient accentGradient(juce::Rectangle<float> area);
+
+/** Standard power glyph (IEC 5009). */
+void drawPowerIcon(juce::Graphics& g, juce::Point<float> centre, float size, juce::Colour colour, float stroke = 1.6f);
 } // namespace materials
 } // namespace nami::ui

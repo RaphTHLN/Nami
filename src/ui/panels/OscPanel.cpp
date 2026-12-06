@@ -69,10 +69,10 @@ OscPanel::OscPanel(NamiProcessor& p, int oscIndex) : processor(p), osc(oscIndex)
     power.setTitle("Oscillator " + juce::String(osc == 0 ? "A" : "B") + " on");
     powerAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(st, paramSpec(ids.on).id, power);
     addAndMakeVisible(power);
-    addAndMakeVisible(powerLed);
-    addAndMakeVisible(tableLcd);
-    addAndMakeVisible(warpLcd);
-    addAndMakeVisible(crt);
+    addAndMakeVisible(tableReadout);
+    addAndMakeVisible(warpReadout);
+    addAndMakeVisible(display);
+    setBufferedToImage(true); // the card and its blurred shadows are only re-rendered on resize
     for (auto* b : { &prevTable, &nextTable, &loadTable, &prevWarp, &nextWarp })
         addAndMakeVisible(*b);
     prevTable.setTooltip("Previous wavetable");
@@ -133,23 +133,20 @@ void OscPanel::refresh()
 {
     auto& st = processor.getState();
     const auto table = processor.getCurrentWavetable(osc);
-    crt.setWavetable(table);
+    display.setWavetable(table);
 
     const float base = st.getRawParameterValue(paramSpec(ids.wtPos).id)->load();
     const float live = processor.getEngine().getLiveModValue(modDestinationIndex(ids.wtPos));
-    crt.setPosition(base, live);
-
-    const bool on = st.getRawParameterValue(paramSpec(ids.on).id)->load() > 0.5f;
-    powerLed.setLevel(on ? 1.0f : 0.0f);
+    display.setPosition(base, live);
 
     const int frames = table != nullptr ? table->getNumFrames() : 1;
     const int frame = juce::roundToInt((live >= 0.0f ? live : base) * static_cast<float>(frames - 1)) + 1;
-    tableLcd.setText(table != nullptr ? table->getName() : juce::String("--"),
-                     "POS " + juce::String(frame).paddedLeft('0', 3) + "/" + juce::String(frames).paddedLeft('0', 3));
+    tableReadout.setText(table != nullptr ? table->getName() : juce::String("--"),
+                         juce::String(frame).paddedLeft('0', 3) + "/" + juce::String(frames).paddedLeft('0', 3));
 
     const auto warpNames = paramChoices(ids.warpMode);
     const int warp = juce::roundToInt(st.getRawParameterValue(paramSpec(ids.warpMode).id)->load());
-    warpLcd.setText(warpNames[std::clamp(warp, 0, warpNames.size() - 1)]);
+    warpReadout.setText(warpNames[std::clamp(warp, 0, warpNames.size() - 1)]);
     warpAmount.knob->setEnabled(warp != 0);
 
     updateModRings(processor, { &wtPos, &level, &pan, &warpAmount, &fine, &phase, &detune, &blend, &spread });
@@ -158,86 +155,65 @@ void OscPanel::refresh()
 void OscPanel::paint(juce::Graphics& g)
 {
     using namespace theme;
-    const float scale = std::max(1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    const auto b = getLocalBounds().toFloat();
-    materials::drawPlate(g, b, scale, 0x51u + static_cast<uint32_t>(osc));
+    juce::Path cardPath;
+    cardPath.addRoundedRectangle(card, kCardRadius);
+    materials::raised(g, cardPath, kElevationCard);
 
-    // Title strip.
-    auto title = b.withHeight(kModuleTitleHeight).reduced(12.0f, 0.0f);
-    materials::drawSilkscreen(g, osc == 0 ? "Osc A" : "Osc B", title.withTrimmedLeft(22.0f),
-                              juce::Justification::centredLeft, colour::silkscreen, Face::Title, kTitleSize);
-    materials::drawSilkscreen(g, "Wavetable oscillator", title.withTrimmedLeft(80.0f), juce::Justification::centredLeft,
-                              colour::silkscreenDim);
-    g.setColour(juce::Colours::black.withAlpha(0.45f));
-    g.drawHorizontalLine(juce::roundToInt(b.getY() + kModuleTitleHeight), b.getX() + 8.0f, b.getRight() - 8.0f);
-    g.setColour(juce::Colours::white.withAlpha(0.08f));
-    g.drawHorizontalLine(juce::roundToInt(b.getY() + kModuleTitleHeight) + 1, b.getX() + 8.0f, b.getRight() - 8.0f);
+    // Header: power switch (child) + title + subtitle.
+    auto header = card.withHeight(kModuleTitleHeight + 12.0f).reduced(18.0f, 0.0f).withTrimmedLeft(40.0f);
+    materials::drawText(g, osc == 0 ? "Oscillator A" : "Oscillator B", header.withTrimmedTop(6.0f),
+                        juce::Justification::centredLeft, colour::textStrong, Face::Title, kTitleSize, false);
+    materials::drawText(g, "Wavetable", header.withTrimmedTop(6.0f), juce::Justification::centredRight,
+                        colour::textDim, Face::Label, kLabelSize);
 
-    // Engraved group outlines with silkscreen captions.
-    auto group = [&](juce::Rectangle<float> r, const juce::String& caption) {
-        const float w = juce::GlyphArrangement::getStringWidth(font(Face::Label, kLabelSize), caption.toUpperCase()) * 1.1f + 10.0f;
-        const auto capArea = juce::Rectangle<float>(r.getX() + 8.0f, r.getY() - 6.0f, w, 12.0f);
-        {
-            // Engraved outline with a gap for the caption.
-            juce::Graphics::ScopedSaveState s(g);
-            g.excludeClipRegion(capArea.toNearestInt());
-            juce::Path outline;
-            outline.addRoundedRectangle(r, 4.0f);
-            g.setColour(juce::Colours::black.withAlpha(0.5f));
-            g.strokePath(outline, juce::PathStrokeType(1.0f));
-            g.setColour(juce::Colours::white.withAlpha(0.10f));
-            g.strokePath(outline, juce::PathStrokeType(0.8f), juce::AffineTransform::translation(0.6f, 0.8f));
-        }
-        materials::drawSilkscreen(g, caption, capArea, juce::Justification::centred, colour::silkscreenDim);
+    auto caption = [&](juce::Rectangle<float> r, const juce::String& text) {
+        const auto capArea = r.withHeight(14.0f).translated(0.0f, -12.0f);
+        materials::drawText(g, text, capArea.withTrimmedLeft(12.0f), juce::Justification::centredLeft, colour::textDim);
+        g.setGradientFill(materials::accentGradient(capArea));
+        g.fillRoundedRectangle(capArea.getX() + 2.0f, capArea.getCentreY() - 1.5f, 6.0f, 3.0f, 1.5f);
     };
-    group(tuneGroup, "Tune");
-    group(unisonGroup, "Unison");
+    caption(tuneGroup, "Tune");
+    caption(unisonGroup, "Unison");
 }
 
 void OscPanel::resized()
 {
     using namespace theme;
-    auto b = getLocalBounds().toFloat();
-    auto title = b.removeFromTop(kModuleTitleHeight);
-    powerLed.setBounds(juce::Rectangle<float>(16.0f, 16.0f).withCentre({ title.getX() + 20.0f, title.getCentreY() }).toNearestInt());
-    power.setBounds(juce::Rectangle<float>(24.0f, 30.0f).withCentre({ title.getRight() - 24.0f, title.getCentreY() + 1.0f }).toNearestInt());
+    card = getLocalBounds().toFloat().reduced(static_cast<float>(kMargin));
+    auto b = card.reduced(14.0f, 10.0f);
 
-    b = b.reduced(10.0f, 6.0f);
-    // Row: table LCD + buttons.
-    auto lcdRow = b.removeFromTop(30.0f);
-    loadTable.setBounds(lcdRow.removeFromRight(46.0f).reduced(0.0f, 3.0f).toNearestInt());
-    lcdRow.removeFromRight(4.0f);
-    nextTable.setBounds(lcdRow.removeFromRight(24.0f).reduced(0.0f, 3.0f).toNearestInt());
-    prevTable.setBounds(lcdRow.removeFromRight(24.0f).reduced(0.0f, 3.0f).toNearestInt());
-    lcdRow.removeFromRight(6.0f);
-    tableLcd.setBounds(lcdRow.toNearestInt());
+    auto header = b.removeFromTop(kModuleTitleHeight + 2.0f);
+    power.setBounds(header.removeFromLeft(40.0f).withSizeKeepingCentre(40.0f, 40.0f).toNearestInt());
 
-    b.removeFromTop(6.0f);
-    crt.setBounds(b.removeFromTop(118.0f).toNearestInt());
+    // Table read-out + browser buttons.
+    auto row = b.removeFromTop(40.0f);
+    loadTable.setBounds(row.removeFromRight(64.0f).toNearestInt());
+    nextTable.setBounds(row.removeFromRight(38.0f).toNearestInt());
+    prevTable.setBounds(row.removeFromRight(38.0f).toNearestInt());
+    tableReadout.setBounds(row.toNearestInt());
+
     b.removeFromTop(4.0f);
+    display.setBounds(b.removeFromTop(124.0f).toNearestInt());
+    b.removeFromTop(2.0f);
 
-    // Main knobs: WT position (large), level, pan, then warp (mode LCD + amount).
-    auto main = b.removeFromTop(82.0f);
     auto place = [](BoundKnob& k, juce::Rectangle<float> area) { k.knob->setBounds(area.toNearestInt()); };
-    place(wtPos, main.removeFromLeft(86.0f));
-    place(level, main.removeFromLeft(64.0f));
-    place(pan, main.removeFromLeft(64.0f));
-    auto warpArea = main;
-    place(warpAmount, warpArea.removeFromRight(64.0f));
-    auto warpCol = warpArea.reduced(2.0f, 12.0f);
-    warpLcd.setBounds(warpCol.removeFromTop(24.0f).toNearestInt());
-    warpCol.removeFromTop(4.0f);
-    auto warpButtons = warpCol.removeFromTop(20.0f);
-    prevWarp.setBounds(warpButtons.removeFromLeft(warpButtons.getWidth() * 0.5f).reduced(2.0f, 0.0f).toNearestInt());
-    nextWarp.setBounds(warpButtons.reduced(2.0f, 0.0f).toNearestInt());
+    auto main = b.removeFromTop(90.0f);
+    place(wtPos, main.removeFromLeft(88.0f));
+    place(level, main.removeFromLeft(66.0f));
+    place(pan, main.removeFromLeft(66.0f));
+    place(warpAmount, main.removeFromRight(66.0f));
+    auto warpCol = main.reduced(0.0f, 10.0f);
+    warpReadout.setBounds(warpCol.removeFromTop(36.0f).toNearestInt());
+    auto warpButtons = warpCol.removeFromTop(34.0f);
+    prevWarp.setBounds(warpButtons.removeFromLeft(warpButtons.getWidth() * 0.5f).toNearestInt());
+    nextWarp.setBounds(warpButtons.toNearestInt());
 
-    // Small knobs in two engraved groups.
-    b.removeFromTop(8.0f);
-    auto smallRow = b.removeFromTop(62.0f);
-    tuneGroup = smallRow.removeFromLeft(smallRow.getWidth() * 0.5f).reduced(2.0f, 0.0f);
-    unisonGroup = smallRow.reduced(2.0f, 0.0f);
+    b.removeFromTop(16.0f);
+    auto smallRow = b.removeFromTop(66.0f);
+    tuneGroup = smallRow.removeFromLeft(smallRow.getWidth() * 0.5f);
+    unisonGroup = smallRow;
     auto layoutGroup = [&](juce::Rectangle<float> g, std::initializer_list<BoundKnob*> knobs) {
-        auto inner = g.reduced(2.0f, 4.0f).withTrimmedTop(2.0f);
+        auto inner = g;
         const float w = inner.getWidth() / static_cast<float>(knobs.size());
         for (auto* k : knobs)
             place(*k, inner.removeFromLeft(w));

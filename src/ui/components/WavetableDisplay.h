@@ -5,15 +5,13 @@
 
 namespace nami::ui
 {
-/** Green-phosphor CRT showing a wavetable as stacked 3D frames, the current
-    frame (WT position, optionally modulated) drawn bright with bloom.
-
-    This is the juce::Graphics renderer (used for the mock-up, snapshots and as
-    the fallback); the OpenGL renderer adds barrel distortion and real bloom. */
-class CrtDisplay final : public juce::Component
+/** Wavetable view set into an inset well: all frames stacked in 3D as faint
+    traces, the current frame (WT position, live modulated value when routed)
+    as a glowing indigo -> cyan trace with a gradient fill. */
+class WavetableDisplay final : public juce::Component
 {
 public:
-    CrtDisplay();
+    WavetableDisplay();
 
     void setWavetable(dsp::WavetablePtr table);
     /** Base position (knob) and live modulated position (-1 = none), 0..1. */
@@ -26,11 +24,11 @@ public:
 
 private:
     void rebuildFrames();
+    std::vector<float> frameAt(float position) const;
     juce::Path framePath(const std::vector<float>& samples, juce::Rectangle<float> area, float depth) const;
 
     dsp::WavetablePtr table;
     std::vector<std::vector<float>> frames; ///< decimated frames for drawing
-    std::vector<int> frameIndex;            ///< which table frame each drawn frame is
     float position = 0.0f, livePosition = -1.0f;
 };
 } // namespace nami::ui

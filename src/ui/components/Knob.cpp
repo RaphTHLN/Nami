@@ -10,7 +10,6 @@ Knob::Knob(const juce::String& labelText, Size s, bool isBipolar) : label(labelT
     setWantsKeyboardFocus(true);
     setScrollWheelEnabled(true);
     setTitle(labelText);
-    setPaintingIsUnclipped(true); // rings / shadows may spill into the margins
 }
 
 float Knob::knobDiameter() const noexcept
@@ -27,7 +26,7 @@ juce::Rectangle<float> Knob::getKnobBounds() const
 {
     auto b = getLocalBounds().toFloat();
     b.removeFromBottom(theme::kKnobLabelHeight);
-    const float d = std::min({ knobDiameter(), b.getWidth() - 8.0f, b.getHeight() - 8.0f });
+    const float d = std::min({ knobDiameter(), b.getWidth() - 14.0f, b.getHeight() - 12.0f }); // margin: rings + shadows
     return b.withSizeKeepingCentre(d, d);
 }
 

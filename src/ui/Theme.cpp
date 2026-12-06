@@ -20,8 +20,8 @@ juce::Typeface::Ptr loadEmbedded(const char* originalName)
 
 juce::Typeface::Ptr typeface(Face face)
 {
-    static const juce::Typeface::Ptr label = loadEmbedded("NotoSans-SemiCondensedSemiBold.ttf");
-    static const juce::Typeface::Ptr title = loadEmbedded("NotoSans-CondensedBold.ttf");
+    static const juce::Typeface::Ptr label = loadEmbedded("Montserrat-SemiBold.otf");
+    static const juce::Typeface::Ptr title = loadEmbedded("Montserrat-Bold.otf");
     static const juce::Typeface::Ptr mono = loadEmbedded("NotoSansMono-Medium.ttf");
     switch (face)
     {

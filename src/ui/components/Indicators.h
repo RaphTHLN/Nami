@@ -4,11 +4,11 @@
 
 namespace nami::ui
 {
-/** Panel LED: chrome bezel, coloured dome, halo when lit. */
+/** Status light: a small glowing dot set into the surface. */
 class Led final : public juce::Component
 {
 public:
-    explicit Led(juce::Colour c = theme::colour::ledRed) : colour(c) { setInterceptsMouseClicks(false, false); }
+    explicit Led(juce::Colour c = theme::colour::on) : colour(c) { setInterceptsMouseClicks(false, false); }
     void setLevel(float l)
     {
         l = std::clamp(l, 0.0f, 1.0f);
@@ -20,8 +20,6 @@ public:
     }
     void setColour(juce::Colour c) { colour = c; repaint(); }
     void paint(juce::Graphics& g) override { draw(g, getLocalBounds().toFloat(), colour, level); }
-
-    /** Static drawing (bounds include room for the halo: dome = 45 % of the size). */
     static void draw(juce::Graphics& g, juce::Rectangle<float> b, juce::Colour c, float level);
 
 private:
@@ -29,24 +27,24 @@ private:
     float level = 0.0f;
 };
 
-/** Amber backlit dot-matrix style LCD: up to two lines of text. */
-class LcdDisplay final : public juce::Component
+/** Read-out: an inset pill showing a title line and an optional value line. */
+class Readout final : public juce::Component
 {
 public:
-    LcdDisplay() { setInterceptsMouseClicks(false, false); }
-    void setText(const juce::String& line1, const juce::String& line2 = {})
+    Readout() { setInterceptsMouseClicks(false, false); }
+    void setText(const juce::String& title, const juce::String& value = {})
     {
-        if (line1 != text1 || line2 != text2)
+        if (title != line1 || value != line2)
         {
-            text1 = line1;
-            text2 = line2;
+            line1 = title;
+            line2 = value;
             repaint();
         }
     }
-    void paint(juce::Graphics& g) override { draw(g, getLocalBounds().toFloat(), text1, text2); }
-    static void draw(juce::Graphics& g, juce::Rectangle<float> b, const juce::String& line1, const juce::String& line2);
+    void paint(juce::Graphics& g) override { draw(g, getLocalBounds().toFloat(), line1, line2); }
+    static void draw(juce::Graphics& g, juce::Rectangle<float> b, const juce::String& title, const juce::String& value);
 
 private:
-    juce::String text1, text2;
+    juce::String line1, line2;
 };
 } // namespace nami::ui

@@ -81,3 +81,17 @@ Format : **contexte → décision (pourquoi)**.
 - **Chargement** → tous les paramètres absents reviennent à leur défaut (le preset décrit le son entier). Chaque changement est encadré par begin/endChangeGesture pour l'automation et l'undo de l'hôte. Le nom du preset courant est gardé dans l'état.
 - **Bibliothèque** → presets d'usine compilés dans le binaire (BinaryData), donc en lecture seule. Presets utilisateur dans `<AppData>/Nami/Presets/<Catégorie>/<Nom>.namipreset`, favoris dans `<AppData>/Nami/favourites.json` (clés `factory/<nom>` ou `user/<chemin relatif>`). Recherche : tous les mots doivent apparaître dans nom, auteur, catégorie ou tags (insensible à la casse) ; filtres par catégorie, tag et favoris. Catégories fixes : Bass, Lead, Pad, Pluck, Keys, FX, Sequence, Other.
 - **Banque d'usine** → générée par `tools/make_factory_presets.py`, la source lisible et versionnée des 30 presets. Le script vérifie que sa liste de destinations a la même taille que celle du C++. Un test charge chaque preset dans le processeur et vérifie qu'un accord rendu est fini, audible, sans DC et sous 2,5 de crête.
+
+## Interface
+
+- **Style néomorphique / futuriste (remplace le skeuomorphisme de la spec)** → **demande explicite de l'utilisateur** après la maquette « studio 70-80 », qu'il a rejetée. Tout est moulé dans une seule surface gris-lavande (`#E4E6EE`). Chaque élément est **en relief** (ombre claire en haut à gauche, ombre bleutée en bas à droite) ou **en creux** (mêmes ombres à l'intérieur). La couleur est réservée aux données et aux états : dégradé indigo → cyan pour les valeurs et les tracés lumineux, vert pour « allumé », une couleur par famille de sources de modulation.
+- Abandonnés avec l'ancien style : aluminium brossé, noyer, vis, LCD ambre, CRT phosphore et VU à aiguille. Leurs équivalents :
+  - Afficheur de wavetable dans un puits en creux.
+  - Read-outs en pilule creuse.
+  - LEDs en points lumineux.
+  - Interrupteurs en bouton power rond (enfoncé quand actif).
+- La lumière unique en haut à gauche, les tokens centralisés (`Theme.h`) et le LookAndFeel unique sont conservés.
+- **Knob** → puits circulaire en creux, arc de valeur lumineux (depuis le centre pour les paramètres bipolaires), dôme en relief et point d'index lumineux. Les anneaux de modulation sont dessinés à l'extérieur du puits.
+- **Typographie** → Montserrat SemiBold/Bold (géométrique, comme le kit de référence) et Noto Sans Mono pour les valeurs. Les deux sont sous SIL OFL et embarquées.
+- **Contraste** → texte `#555A7C` sur la surface : 5,6:1. Titres : 9,1:1. Le gris clair (3,4:1) n'est utilisé que pour les légendes non essentielles.
+- **Performance** → les ombres floues sont coûteuses : les cartes de module sont mises en cache (`setBufferedToImage`) et ne sont redessinées qu'au redimensionnement.

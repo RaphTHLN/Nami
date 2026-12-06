@@ -4,9 +4,9 @@
 
 namespace nami::ui
 {
-/** Central drawing code for every standard widget (knobs, switches, buttons,
-    tooltips, popup menus). Custom components (CRT, LCD, LEDs) call the helpers
-    in `materials` so the light direction and palette stay consistent. */
+/** Central drawing code for every standard widget (knobs, buttons, power
+    switches, tooltips, menus). Custom components (display, read-outs, LEDs)
+    use the same `materials` primitives so depth and palette stay consistent. */
 class NamiLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
@@ -26,11 +26,11 @@ public:
     void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
     juce::Font getPopupMenuFont() override;
 
-    /** The machined knob itself (also used by the snapshot / static renders). */
-    static void drawKnob(juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, float scale,
-                         bool bipolar, bool focused);
+    /** The knob body: inset well, glowing value arc, raised dome with an accent dot. */
+    static void drawKnob(juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, bool bipolar,
+                         bool focused, bool hovered);
 
-    /** Bat-handle toggle switch on a hex nut. */
-    static void drawBatSwitch(juce::Graphics& g, juce::Rectangle<float> bounds, bool on);
+    /** Round power switch: raised when off, pressed in and glowing green when on. */
+    static void drawPowerSwitch(juce::Graphics& g, juce::Rectangle<float> bounds, bool on, bool hovered);
 };
 } // namespace nami::ui

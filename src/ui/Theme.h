@@ -5,48 +5,38 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 /** Design tokens: every colour, size and font used by the UI lives here.
-    Coordinates are in logical pixels of the 1280 x 800 design canvas; the
+
+    Style: neumorphic / futuristic. One soft lavender-grey surface; elements are
+    either raised (light shadow top-left, dark shadow bottom-right) or inset
+    (the same shadows inside the shape). Colour is reserved for state and data:
+    indigo -> cyan accent gradient for values, glowing traces, coloured
+    modulation rings. Coordinates are logical pixels of the design canvas; the
     editor scales everything with one transform (75 % .. 200 %). */
 namespace nami::ui::theme
 {
-// ---- Light ----------------------------------------------------------------------
-/** Single light source, top-left. Shadows fall towards +x / +y. */
-inline const juce::Point<float> kLightDir { -0.62f, -0.78f };
-inline constexpr float kShadowDx = 2.0f, kShadowDy = 3.0f;
-/** Angle (radians, JUCE convention: 0 = up, clockwise) the light comes from. */
-inline constexpr float kLightAngle = -0.67f;
+// ---- Light: one source, top-left ---------------------------------------------------
+inline constexpr float kLightAngle = -0.785f; ///< radians, JUCE convention (0 = up, clockwise)
 
-// ---- Materials ------------------------------------------------------------------
+// ---- Colours ------------------------------------------------------------------------
 namespace colour
 {
-inline const juce::Colour aluminium { 0xffb7babd };     ///< raw brushed frame
-inline const juce::Colour aluminiumDark { 0xff8d9094 };
-inline const juce::Colour graphite { 0xff2a2c2f };      ///< anodised module plates
-inline const juce::Colour graphiteLight { 0xff3d4043 };
-inline const juce::Colour walnut { 0xff2e1a10 };
-inline const juce::Colour walnutLight { 0xff6e4126 };
-inline const juce::Colour silkscreen { 0xffe9dfc4 };    ///< cream print (on graphite: 11.6:1)
-inline const juce::Colour silkscreenDim { 0xffb3aa93 }; ///< secondary print (on graphite: 6.4:1)
-inline const juce::Colour engraveDark { 0xff1b1c1e };   ///< dark print / engraving on aluminium (9.5:1)
-inline const juce::Colour shadow { 0xff000000 };
+inline const juce::Colour surface { 0xffe4e6ee };      ///< the one material everything is moulded from
+inline const juce::Colour surfaceDeep { 0xffdadde8 };  ///< floor of inset wells
+inline const juce::Colour shadowDark { 0xffa3abc8 };   ///< bottom-right shadow (bluish, never grey-black)
+inline const juce::Colour shadowLight { 0xffffffff };  ///< top-left highlight
 
-// Knobs
-inline const juce::Colour knobMetal { 0xffc9ccd0 };
-inline const juce::Colour knobSkirt { 0xff8a8d91 };
-inline const juce::Colour knobIndicator { 0xff121314 };
+inline const juce::Colour text { 0xff555a7c };         ///< labels: 5.6:1 on surface
+inline const juce::Colour textStrong { 0xff393d5e };   ///< titles, values: 9.1:1
+inline const juce::Colour textDim { 0xff7f84a3 };      ///< captions only: 3.4:1 (large / non-essential text)
 
-// Displays
-inline const juce::Colour crtGlass { 0xff020b05 };
-inline const juce::Colour crtPhosphor { 0xff6bff8f };
-inline const juce::Colour crtPhosphorDim { 0xff1f7a3a };
-inline const juce::Colour lcdBack { 0xff1d1206 };
-inline const juce::Colour lcdAmber { 0xffffb03a };
-inline const juce::Colour lcdGhost { 0xff3a2a12 };
+inline const juce::Colour accent { 0xff6c63ff };       ///< indigo
+inline const juce::Colour accent2 { 0xff2ec5f2 };      ///< cyan (gradient end, glows)
+inline const juce::Colour on { 0xff22c55e };           ///< power / active green
+inline const juce::Colour warn { 0xffff9f1c };
+inline const juce::Colour danger { 0xfff0443a };
 
-// LEDs
-inline const juce::Colour ledRed { 0xffff3b2e };
-inline const juce::Colour ledAmber { 0xffffa726 };
-inline const juce::Colour ledGreen { 0xff5dff6a };
+inline const juce::Colour trace { 0xff6c63ff };        ///< display traces
+inline const juce::Colour traceGhost { 0xffa9a6e8 };
 } // namespace colour
 
 /** Ring colour of a modulation source (matrix rows, drag handles, knob rings). */
@@ -55,52 +45,56 @@ inline juce::Colour modSourceColour(ModSource s)
     switch (s)
     {
     case ModSource::Env1: case ModSource::Env2: case ModSource::Env3: case ModSource::Env4:
-        return juce::Colour(0xffffb03a); // amber
+        return juce::Colour(0xffff9f1c); // orange
     case ModSource::Lfo1: case ModSource::Lfo2: case ModSource::Lfo3: case ModSource::Lfo4:
-        return juce::Colour(0xff5ec8ff); // cyan
+        return juce::Colour(0xff2ec5f2); // cyan
     case ModSource::Macro1: case ModSource::Macro2: case ModSource::Macro3: case ModSource::Macro4:
-        return juce::Colour(0xffd58bff); // violet
+        return juce::Colour(0xffc04cfd); // magenta
     case ModSource::Velocity: case ModSource::Note: case ModSource::Aftertouch: case ModSource::Slide:
-        return juce::Colour(0xff7dffb0); // mint
+        return juce::Colour(0xff22c55e); // green
     case ModSource::ModWheel: case ModSource::PitchBend:
-        return juce::Colour(0xffff7a6b); // coral
+        return juce::Colour(0xfff0443a); // red
     case ModSource::Random:
-        return juce::Colour(0xfff4f07a); // pale yellow
+        return juce::Colour(0xffe6b800); // gold
     default:
-        return juce::Colours::white;
+        return colour::accent;
     }
 }
 
-// ---- Geometry -------------------------------------------------------------------
+// ---- Depth (neumorphic elevation) ----------------------------------------------------
+inline constexpr float kElevationCard = 9.0f;   ///< module cards
+inline constexpr float kElevationControl = 5.0f; ///< knobs, buttons
+inline constexpr float kElevationSmall = 3.0f;
+
+// ---- Geometry ------------------------------------------------------------------------
 inline constexpr int kDesignWidth = 1280;
 inline constexpr int kDesignHeight = 800;
 inline constexpr float kMinScale = 0.75f, kMaxScale = 2.0f;
 
-inline constexpr float kWalnutWidth = 34.0f;
-inline constexpr float kPlateRadius = 6.0f;
-inline constexpr float kPlateInset = 8.0f;     ///< frame aluminium visible around a module plate
-inline constexpr float kModuleTitleHeight = 26.0f;
+inline constexpr float kCardRadius = 22.0f;
+inline constexpr float kWellRadius = 14.0f;
+inline constexpr float kModuleTitleHeight = 34.0f;
 
-inline constexpr float kKnobLarge = 64.0f;
+inline constexpr float kKnobLarge = 62.0f;
 inline constexpr float kKnobMedium = 46.0f;
 inline constexpr float kKnobSmall = 34.0f;
-inline constexpr float kKnobLabelHeight = 14.0f;
-inline constexpr float kKnobSweep = 0.80f * juce::MathConstants<float>::pi; ///< +-144 deg
+inline constexpr float kKnobLabelHeight = 15.0f;
+inline constexpr float kKnobSweep = 0.75f * juce::MathConstants<float>::pi; ///< +-135 deg
 
 inline constexpr int kAnimationHz = 60;
 
-// ---- Type -----------------------------------------------------------------------
+// ---- Type ----------------------------------------------------------------------------
 enum class Face
 {
-    Label,      ///< silkscreen labels (semi-condensed semibold, tracked caps)
-    Title,      ///< module titles (condensed bold)
-    Mono        ///< LCD / numeric read-outs
+    Label, ///< Montserrat SemiBold
+    Title, ///< Montserrat Bold
+    Mono   ///< Noto Sans Mono: numeric read-outs
 };
 
-/** Fonts are embedded (Noto, SIL OFL) so the panel looks identical on every OS. */
+/** Fonts are embedded (SIL OFL) so the UI looks identical on every OS. */
 juce::Font font(Face face, float height);
 
-inline constexpr float kLabelSize = 9.5f;
-inline constexpr float kTitleSize = 13.0f;
-inline constexpr float kLabelTracking = 0.08f;
+inline constexpr float kLabelSize = 10.0f;
+inline constexpr float kTitleSize = 15.0f;
+inline constexpr float kLabelTracking = 0.06f;
 } // namespace nami::ui::theme
