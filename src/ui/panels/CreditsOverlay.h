@@ -28,8 +28,11 @@ public:
     /** The credits content (also used by tests / docs). */
     static std::vector<Section> sections();
 
+    static constexpr const char* kRepositoryUrl = "https://github.com/RaphTHLN/nami";
+
 private:
     juce::Rectangle<float> cardBounds() const;
     juce::TextButton close { juce::CharPointer_UTF8("\xc3\x97") };
+    juce::HyperlinkButton repoLink;
 };
 } // namespace nami::ui

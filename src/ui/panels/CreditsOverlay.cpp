@@ -10,7 +10,7 @@ namespace nami::ui
 namespace
 {
 constexpr float kCardWidth = 380.0f;
-constexpr float kCardHeight = 470.0f;
+constexpr float kCardHeight = 500.0f;
 constexpr float kLineHeight = 15.0f;
 } // namespace
 
@@ -37,6 +37,12 @@ CreditsOverlay::CreditsOverlay()
     close.setTooltip("Close");
     close.onClick = [this] { hide(); };
     addAndMakeVisible(close);
+    repoLink.setButtonText("github.com/RaphTHLN/nami");
+    repoLink.setURL(juce::URL(kRepositoryUrl));
+    repoLink.setFont(theme::font(theme::Face::Label, 11.0f), false, juce::Justification::centredLeft);
+    repoLink.setColour(juce::HyperlinkButton::textColourId, theme::colour::accent);
+    repoLink.setTooltip(kRepositoryUrl);
+    addAndMakeVisible(repoLink);
     setTitle("About Nami");
 }
 
@@ -65,6 +71,9 @@ void CreditsOverlay::resized()
 {
     const auto card = cardBounds();
     close.setBounds(juce::Rectangle<float>(card.getRight() - 54.0f, card.getY() + 12.0f, 42.0f, 42.0f).toNearestInt());
+    // "Source code" line sits just above the copyright footer (see paint()).
+    repoLink.setBounds(card.reduced(28.0f, 16.0f).removeFromBottom(58.0f).removeFromTop(18.0f).withTrimmedLeft(12.0f)
+                           .withWidth(220.0f).toNearestInt());
 }
 
 void CreditsOverlay::mouseDown(const juce::MouseEvent& e)
@@ -116,6 +125,14 @@ void CreditsOverlay::paint(juce::Graphics& g)
         area.removeFromTop(8.0f);
     }
 
+    {
+        auto footer = card.reduced(28.0f, 16.0f).removeFromBottom(58.0f);
+        auto caption = footer.removeFromTop(18.0f).translated(0.0f, -18.0f);
+        g.setGradientFill(materials::accentGradient(caption));
+        g.fillRoundedRectangle(caption.getX(), caption.getCentreY() - 1.5f, 6.0f, 3.0f, 1.5f);
+        materials::drawText(g, "Source code", caption.withTrimmedLeft(12.0f), juce::Justification::centredLeft,
+                            colour::textDim);
+    }
     materials::drawText(g, juce::CharPointer_UTF8("\xc2\xa9 2026 Nami. All rights reserved."),
                         card.reduced(28.0f, 16.0f).removeFromBottom(16.0f), juce::Justification::centredLeft,
                         colour::textDim, Face::Label, 10.0f, false);
