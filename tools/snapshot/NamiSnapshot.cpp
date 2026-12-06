@@ -5,16 +5,11 @@
 #include "ui/NamiLookAndFeel.h"
 #include "ui/panels/OscPanel.h"
 #include "plugin/PluginEditor.h"
+#include "DemoState.h"
 
 namespace
 {
 using namespace nami;
-
-void setParam(NamiProcessor& p, const juce::String& id, float plainValue)
-{
-    if (auto* param = p.getState().getParameter(id))
-        param->setValueNotifyingHost(param->convertTo0to1(plainValue));
-}
 
 } // namespace
 
@@ -28,37 +23,8 @@ int main(int argc, char** argv)
     ui::NamiLookAndFeel lnf;
     juce::LookAndFeel::setDefaultLookAndFeel(&lnf);
 
-    // A representative sound: a moving wavetable with a bit of everything.
     NamiProcessor proc;
-    setParam(proc, "osc_a_table", 6); // Wavefold
-    proc.updateWavetables();
-    setParam(proc, "osc_a_wt_pos", 0.3f);
-    setParam(proc, "osc_a_level", 0.8f);
-    setParam(proc, "osc_a_pan", -0.15f);
-    setParam(proc, "osc_a_unison", 7);
-    setParam(proc, "osc_a_detune", 0.3f);
-    setParam(proc, "osc_a_blend", 0.6f);
-    setParam(proc, "osc_a_semi", 7);
-    setParam(proc, "osc_a_warp_mode", 2); // Bend +
-    setParam(proc, "osc_a_warp_amount", 0.4f);
-    setParam(proc, "lfo1_rate", 0.7f);
-    setParam(proc, "mod1_source", static_cast<float>(ModSource::Lfo1));
-    setParam(proc, "mod1_dest", static_cast<float>(modDestinationIndex(P::OscAWtPos)));
-    setParam(proc, "mod1_amount", 0.4f);
-    setParam(proc, "mod2_source", static_cast<float>(ModSource::Env2));
-    setParam(proc, "mod2_dest", static_cast<float>(modDestinationIndex(P::OscADetune)));
-    setParam(proc, "mod2_amount", -0.2f);
-
-    // Run the engine for a moment with a note held so live modulation values exist.
-    proc.prepareToPlay(48000.0, 256);
-    juce::AudioBuffer<float> buffer(2, 256);
-    for (int block = 0; block < 90; ++block)
-    {
-        juce::MidiBuffer midi;
-        if (block == 0)
-            midi.addEvent(juce::MidiMessage::noteOn(1, 57, 0.9f), 0);
-        proc.processBlock(buffer, midi);
-    }
+    tools::setUpDemoSound(proc);
 
     std::unique_ptr<NamiEditor> editor(dynamic_cast<NamiEditor*>(proc.createEditor()));
     auto write = [&](const juce::String& name, float scale) {

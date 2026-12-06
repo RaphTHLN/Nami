@@ -1,6 +1,24 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="Nami, synthétiseur wavetable polyphonique" width="100%">
+</p>
+
 # Nami
 
-Synthétiseur wavetable polyphonique (VST3 / AU / Standalone) en C++20 et JUCE 8, avec une interface skeuomorphique inspirée du hardware de studio des années 70-80.
+Synthétiseur wavetable polyphonique (VST3 / AU / Standalone) en C++20 et JUCE 8, avec une interface néomorphique et futuriste redimensionnable de 75 à 200 %.
+
+- **Deux oscillateurs wavetable** avec 9 modes de warp (FM, RM, sync, PWM…), unisson jusqu'à 16 voix, import de `.wav`, plus un sub et un générateur de bruit.
+- **Filtres** SVF 12/24 dB (passe-bas, passe-haut, passe-bande, coupe-bande) et ladder, avec courbe de réponse déplaçable.
+- **Modulation** :
+  - 4 enveloppes à courbes et 4 LFO dessinables.
+  - 4 macros.
+  - Matrice de 32 slots.
+  - Glisser-déposer d'une source sur n'importe quel knob.
+- **9 effets réordonnables** : distortion, chorus, phaser, flanger, delay, reverb, compresseur et OTT, EQ, filtre.
+- **Presets** : 30 presets d'usine et un navigateur avec recherche, tags et favoris.
+
+| Synth | Matrice | Effets |
+|---|---|---|
+| ![Page Synth](docs/mockups/editor_100.png) | ![Page Matrix](docs/mockups/matrix_100.png) | ![Page FX](docs/mockups/fx_100.png) |
 
 > État : en développement, phase par phase (voir `CHANGELOG.md`).
 
@@ -42,6 +60,19 @@ Les binaires sont dans `build/Nami_artefacts/Release/{VST3,AU,Standalone}`.
 |---|---|---|
 | `NAMI_BUILD_TESTS` | `ON` | Suite de tests Catch2 (`NamiTests`) |
 | `NAMI_BUILD_BENCHMARKS` | `ON` | Benchmark CPU (`NamiBench`) |
+| `NAMI_BUILD_TOOLS` | `ON` | Rendus hors écran : captures de l'interface (`NamiSnapshot`) et visuels de la marque (`NamiBrand`) |
+
+### Visuels
+
+La bannière, l'image d'aperçu et l'icône (`docs/assets/`, `resources/icon/`) sont dessinées par le code de l'interface. Elles suivent donc le style du plugin. Pour les régénérer :
+
+```sh
+cmake --build build --target NamiBrand
+./build/tools/snapshot/NamiBrand docs/assets
+cp docs/assets/icon-1024.png resources/icon/ && rm docs/assets/icon-1024.png
+```
+
+`docs/assets/social-preview.png` (1280 × 640 à 2×) s'utilise comme image d'aperçu du dépôt GitHub (*Settings → General → Social preview*).
 
 ## Arborescence
 
@@ -49,11 +80,13 @@ Les binaires sont dans `build/Nami_artefacts/Release/{VST3,AU,Standalone}`.
 src/
   dsp/      moteur audio (oscillateurs, filtres, modulation, effets), sans dépendance UI
   state/    paramètres (APVTS), presets, échanges temps réel UI ↔ audio
-  ui/       interface skeuomorphique (LookAndFeel, composants, shaders)
+  ui/       interface néomorphique (thème, matières, LookAndFeel, composants, panneaux)
   plugin/   AudioProcessor / AudioProcessorEditor (colle JUCE)
 tests/      tests Catch2 (DSP, état, plugin)
 bench/      benchmark CPU
-resources/  presets d'usine (JSON), ressources embarquées
+resources/  presets d'usine (JSON), polices, icône de l'application
+tools/      générateur de presets, rendus hors écran (captures, visuels)
+docs/       captures (mockups) et visuels (assets)
 ```
 
 ## Architecture

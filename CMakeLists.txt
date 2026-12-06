@@ -81,7 +81,8 @@ juce_add_plugin(Nami
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    MICROPHONE_PERMISSION_ENABLED FALSE)
+    MICROPHONE_PERMISSION_ENABLED FALSE
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon/icon-1024.png")
 
 # Intentional exact float comparisons (change detection) and `default:` in enum
 # switches are part of the code style; everything else from JUCE's set stays on.
