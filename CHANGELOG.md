@@ -4,6 +4,14 @@ Toutes les évolutions notables sont consignées ici (format [Keep a Changelog](
 
 ## [Non publié]
 
+### Phase 4 — Modulation
+- 4 enveloppes ADSR à courbes (ENV 1 = amplitude), 4 LFO dessinables (points et courbes) en modes Trig, Env ou Free, sync tempo (17 divisions) avec calage sur la position de l'hôte.
+- Sources : ENV 1-4, LFO 1-4, vélocité, note, aftertouch (canal ou poly), molette, pitch bend, macros 1-4, random par note, slide (CC74).
+- Matrice de 32 slots : source, aux, destination, montant bipolaire, courbe, bipolaire ; 49 destinations (oscillateurs, sub, noise, filtre, vitesses des LFO, segments des enveloppes).
+- Valeurs de modulation live publiées pour l'UI (atomiques).
+- Table des paramètres générée (environ 310 paramètres), recherche par id (`paramFromId`).
+- Tests : sémantique normalisée, courbe, aux et bipolaire, rendu des formes LFO, divisions de sync, ENV 2 → cutoff, vélocité et aftertouch par note, Trig contre Free, mode Env, calage sur l'hôte, valeurs live, modulation au note-on, sauvegarde des formes.
+
 ### Phase 3 — Moteur complet
 - OSC B, unison 1-16 (detune, blend, spread stéréo, phase aléatoire), 9 warps (Sync, Bend±, PWM, Asym, Mirror, FM, RM, Quantize) avec choix de mip sur l'incrément effectif.
 - Sub (sinus, triangle, scie, carré, à -1 ou -2 octaves) sans repliement ; Noise (blanc, rose, brun, crackle, digital).

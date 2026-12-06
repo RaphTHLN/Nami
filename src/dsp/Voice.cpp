@@ -13,7 +13,25 @@ WarpMode warpOf(const ParamValues& p, P param) noexcept
 
 /** Detune knob (0..1) -> half-spread in semitones; quadratic for fine control near 0. */
 float detuneToSemis(float d) noexcept { return d * d; }
+
+LfoMode lfoModeOf(const ParamValues& p, int i) noexcept
+{
+    return static_cast<LfoMode>(std::clamp(p.asInt(lfoParam(i, LfoField::Mode)), 0, 2));
+}
 } // namespace
+
+Envelope::Params envelopeParams(const ParamValues& p, int e) noexcept
+{
+    Envelope::Params r;
+    r.attackMs = p[envParam(e, EnvField::Attack)];
+    r.decayMs = p[envParam(e, EnvField::Decay)];
+    r.sustain = p[envParam(e, EnvField::Sustain)];
+    r.releaseMs = p[envParam(e, EnvField::Release)];
+    r.attackCurve = p[envParam(e, EnvField::AttackCurve)];
+    r.decayCurve = p[envParam(e, EnvField::DecayCurve)];
+    r.releaseCurve = p[envParam(e, EnvField::ReleaseCurve)];
+    return r;
+}
 
 void Voice::prepare(double sr) noexcept
 {
@@ -23,30 +41,20 @@ void Voice::prepare(double sr) noexcept
     sub.prepare(sr);
     noise.prepare(sr);
     filter.prepare(sr);
-    ampEnv.prepare(sr);
+    for (auto& e : envs)
+        e.prepare(sr);
+    local.setDefaults();
     reset();
 }
 
 void Voice::reset() noexcept
 {
-    ampEnv.reset();
+    for (auto& e : envs)
+        e.reset();
     filter.reset();
     killing = false;
     note = -1;
     keyDown = sustained = false;
-}
-
-Envelope::Params Voice::envParams(const ParamValues& p) const noexcept
-{
-    Envelope::Params e;
-    e.attackMs = p[P::Env1Attack];
-    e.decayMs = p[P::Env1Decay];
-    e.sustain = p[P::Env1Sustain];
-    e.releaseMs = p[P::Env1Release];
-    e.attackCurve = p[P::Env1AttackCurve];
-    e.decayCurve = p[P::Env1DecayCurve];
-    e.releaseCurve = p[P::Env1ReleaseCurve];
-    return e;
 }
 
 void Voice::startGlide(float fromPitch, float toPitch, float ms) noexcept
@@ -72,9 +80,50 @@ void Voice::updateGlide(int n) noexcept
     currentPitch = glideFrom + (glideTo - glideFrom) * glideProgress;
 }
 
+float Voice::lfoHz(int i, const VoiceContext& ctx) const noexcept
+{
+    const P rate = lfoParam(i, LfoField::Rate);
+    const float baseRate = (*ctx.params)[rate];
+    const float modRate = local[rate];
+    const bool sync = local.asBool(lfoParam(i, LfoField::Sync));
+    const float hz = lfoFrequency(sync, local.asInt(lfoParam(i, LfoField::SyncDiv)), modRate, ctx.bpm);
+    // In sync mode, rate modulation scales the tempo-derived frequency.
+    return sync && baseRate > 0.0f ? hz * (modRate / baseRate) : hz;
+}
+
+void Voice::updateModulation(const VoiceContext& ctx) noexcept
+{
+    const auto& base = *ctx.params;
+    for (int k = 0; k < kNumEnvelopes; ++k)
+        sources[static_cast<size_t>(ModSource::Env1) + static_cast<size_t>(k)] = envs[static_cast<size_t>(k)].getLevel();
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        const bool free = lfoModeOf(base, k) == LfoMode::Free;
+        const float phase = free ? ctx.freeLfoPhase[k] : lfos[static_cast<size_t>(k)].getPhase();
+        const LfoTable* t = ctx.lfoTables[k];
+        sources[static_cast<size_t>(ModSource::Lfo1) + static_cast<size_t>(k)] = t != nullptr ? t->lookup(phase) : 0.0f;
+    }
+    const int ch = std::clamp(channel, 0, 16);
+    sources[static_cast<size_t>(ModSource::Velocity)] = velocity;
+    sources[static_cast<size_t>(ModSource::Note)] = static_cast<float>(std::clamp(note, 0, 127)) / 127.0f;
+    sources[static_cast<size_t>(ModSource::Aftertouch)] =
+        std::max(ctx.channelPressure != nullptr ? ctx.channelPressure[ch] : 0.0f,
+                 ctx.polyPressure != nullptr ? ctx.polyPressure[std::clamp(note, 0, 127)] : 0.0f);
+    sources[static_cast<size_t>(ModSource::ModWheel)] = ctx.modWheel;
+    sources[static_cast<size_t>(ModSource::PitchBend)] = ctx.pitchBend;
+    for (int m = 0; m < kNumMacros; ++m)
+        sources[static_cast<size_t>(ModSource::Macro1) + static_cast<size_t>(m)] = base[macroParam(m)];
+    sources[static_cast<size_t>(ModSource::Random)] = randomValue;
+    sources[static_cast<size_t>(ModSource::Slide)] = ctx.channelSlide != nullptr ? ctx.channelSlide[ch] : 0.0f;
+
+    if (ctx.matrix != nullptr)
+        ctx.matrix->apply(sources, base, local, &modNorms);
+    else
+        local = base;
+}
+
 void Voice::noteOn(const NoteStart& s, Random& rng, const VoiceContext& ctx) noexcept
 {
-    const auto& p = *ctx.params;
     note = s.note;
     velocity = s.velocity;
     channel = s.channel;
@@ -82,10 +131,22 @@ void Voice::noteOn(const NoteStart& s, Random& rng, const VoiceContext& ctx) noe
     keyDown = true;
     sustained = false;
     killing = false;
+    randomValue = rng.nextFloat();
 
-    ampEnv.reset();
-    ampEnv.setParams(envParams(p));
-    ampEnv.noteOn();
+    for (auto& e : envs)
+        e.reset();
+    for (int k = 0; k < kNumLfos; ++k)
+        lfos[static_cast<size_t>(k)].noteOn((*ctx.params)[lfoParam(k, LfoField::Phase)]);
+
+    // Note-on modulation (e.g. velocity -> attack) must be in place before the envelopes start.
+    updateModulation(ctx);
+    const auto& p = local;
+    for (int k = 0; k < kNumEnvelopes; ++k)
+    {
+        envs[static_cast<size_t>(k)].setParams(envelopeParams(p, k));
+        envs[static_cast<size_t>(k)].noteOn();
+    }
+
     filter.reset();
     filterWasOn = p.asBool(P::FilterOn);
     for (int i = 0; i < 2; ++i)
@@ -106,15 +167,17 @@ void Voice::changeNote(const NoteStart& s, bool retriggerEnvelope) noexcept
     keyDown = true;
     sustained = false;
     startGlide(s.glideFromPitch >= 0.0f ? currentPitch : -1.0f, static_cast<float>(s.note), s.glideMs);
-    if (retriggerEnvelope || ampEnv.isReleasing())
-        ampEnv.noteOn();
+    if (retriggerEnvelope || envs[0].isReleasing())
+        for (auto& e : envs)
+            e.noteOn();
 }
 
 void Voice::noteOff() noexcept
 {
     keyDown = false;
     sustained = false;
-    ampEnv.noteOff();
+    for (auto& e : envs)
+        e.noteOff();
 }
 
 void Voice::kill() noexcept
@@ -122,17 +185,18 @@ void Voice::kill() noexcept
     killing = true;
     keyDown = false;
     sustained = false;
-    ampEnv.kill();
+    envs[0].kill();
 }
 
 void Voice::render(const VoiceContext& ctx, float* outL, float* outR, int n) noexcept
 {
-    if (!ampEnv.isActive())
+    if (!envs[0].isActive())
         return;
 
-    const auto& p = *ctx.params;
-    if (!killing)
-        ampEnv.setParams(envParams(p));
+    updateModulation(ctx);
+    const auto& p = local;
+    for (int k = killing ? 1 : 0; k < kNumEnvelopes; ++k)
+        envs[static_cast<size_t>(k)].setParams(envelopeParams(p, k));
 
     const auto zero = [n](Buf& b) { std::fill(b.begin(), b.begin() + n, 0.0f); };
     zero(filtL);
@@ -141,7 +205,8 @@ void Voice::render(const VoiceContext& ctx, float* outL, float* outR, int n) noe
     zero(dirR);
 
     updateGlide(n);
-    const float basePitch = currentPitch + ctx.pitchBendSemis;
+    const float channelBend = ctx.channelBend != nullptr ? ctx.channelBend[std::clamp(channel, 0, 16)] : 0.0f;
+    const float basePitch = currentPitch + ctx.pitchBendSemis + channelBend;
     const float invSr = 1.0f / static_cast<float>(ctx.sampleRate);
 
     // ---- wavetable oscillators -------------------------------------------------
@@ -257,7 +322,7 @@ void Voice::render(const VoiceContext& ctx, float* outL, float* outR, int n) noe
     filterWasOn = filterOn;
 
     // ---- amplitude envelope & output --------------------------------------------
-    ampEnv.process(env.data(), n);
+    envs[0].process(env.data(), n);
     for (int i = 0; i < n; ++i)
     {
         const auto ui = static_cast<size_t>(i);
@@ -265,7 +330,18 @@ void Voice::render(const VoiceContext& ctx, float* outL, float* outR, int n) noe
         outR[i] += (filtR[ui] + dirR[ui]) * env[ui];
     }
 
-    if (!ampEnv.isActive())
+    // ---- advance modulators (control rate) ---------------------------------------
+    for (size_t k = 1; k < envs.size(); ++k)
+        for (int i = 0; i < n; ++i)
+            envs[k].next();
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        const auto mode = lfoModeOf(p, k);
+        if (mode != LfoMode::Free)
+            lfos[static_cast<size_t>(k)].advance(lfoHz(k, ctx), n, ctx.sampleRate, mode);
+    }
+
+    if (!envs[0].isActive())
         reset();
 }
 } // namespace nami::dsp

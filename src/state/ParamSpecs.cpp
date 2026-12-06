@@ -1,4 +1,7 @@
 #include "state/ParamSpecs.h"
+#include "state/ModulationIds.h"
+
+#include <unordered_map>
 
 namespace nami
 {
@@ -6,107 +9,172 @@ namespace
 {
 using K = ParamKind;
 
-// Times in milliseconds; the centre value shapes the knob taper.
 constexpr float kMaxEnvMs = 32000.0f;
+const char* const kTableChoices = "Basic Shapes|PWM|Harmonic Sweep|Formant|FM Growl|Sync Saw|Wavefold|Digital|Spectral|Organ|User";
+const char* const kWarpChoices = "Off|Sync|Bend +|Bend -|PWM|Asym|Mirror|FM|RM|Quantize";
 
-// clang-format off
-const ParamSpec kSpecs[] = {
-    // param                id                   name                 kind      min      max      def     centre  unit   choices                                   mod    autom
-    { P::MasterVolume,     "master_volume",     "Master Volume",     K::Float, -60.0f,  6.0f,    -6.0f,  -12.0f, "dB" },
-    { P::Polyphony,        "polyphony",         "Polyphony",         K::Int,    1.0f,   16.0f,   8.0f },
-    { P::PitchBendRange,   "pitch_bend_range",  "Pitch Bend Range",  K::Int,    0.0f,   48.0f,   2.0f,   0.0f,   "st" },
-    { P::VoiceMode,        "voice_mode",        "Voice Mode",        K::Choice, 0.0f,   2.0f,    0.0f,   0.0f,   "",    "Poly|Mono|Legato" },
-    { P::GlideTime,        "glide_time",        "Glide Time",        K::Float,  0.0f,   5000.0f, 0.0f,   250.0f, "ms" },
-    { P::GlideMode,        "glide_mode",        "Glide Mode",        K::Choice, 0.0f,   1.0f,    0.0f,   0.0f,   "",    "Always|Legato" },
+struct Builder
+{
+    std::vector<ParamSpec> specs;
 
-    { P::OscAOn,        "osc_a_on",          "Osc A On",          K::Bool,   0.0f,   1.0f,    1.0f },
-    { P::OscATable,     "osc_a_table",       "Osc A Table",       K::Choice, 0.0f,   10.0f,   0.0f,   0.0f,   "",    "Basic Shapes|PWM|Harmonic Sweep|Formant|FM Growl|Sync Saw|Wavefold|Digital|Spectral|Organ|User", false, false },
-    { P::OscALevel,     "osc_a_level",       "Osc A Level",       K::Float,  0.0f,   1.0f,    0.75f,  0.0f,   "",    "", true },
-    { P::OscAPan,       "osc_a_pan",         "Osc A Pan",         K::Float, -1.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscAWtPos,     "osc_a_wt_pos",      "Osc A WT Position", K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscAOctave,    "osc_a_octave",      "Osc A Octave",      K::Int,   -4.0f,   4.0f,    0.0f,   0.0f,   "oct" },
-    { P::OscASemi,      "osc_a_semi",        "Osc A Semi",        K::Int,  -12.0f,  12.0f,    0.0f,   0.0f,   "st" },
-    { P::OscAFine,      "osc_a_fine",        "Osc A Fine",        K::Float,-100.0f, 100.0f,   0.0f,   0.0f,   "ct",  "", true },
-    { P::OscACoarse,    "osc_a_coarse",      "Osc A Coarse",      K::Float, -48.0f,  48.0f,   0.0f,   0.0f,   "st",  "", true },
-    { P::OscAPhase,     "osc_a_phase",       "Osc A Phase",       K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscAPhaseRand, "osc_a_phase_rand",  "Osc A Phase Rand",  K::Float,  0.0f,   1.0f,    1.0f },
-    { P::OscAUnison,    "osc_a_unison",      "Osc A Unison",      K::Int,    1.0f,   16.0f,   1.0f },
-    { P::OscADetune,    "osc_a_detune",      "Osc A Detune",      K::Float,  0.0f,   1.0f,    0.25f,  0.0f,   "",    "", true },
-    { P::OscABlend,     "osc_a_blend",       "Osc A Blend",       K::Float,  0.0f,   1.0f,    0.75f,  0.0f,   "",    "", true },
-    { P::OscASpread,    "osc_a_spread",      "Osc A Stereo Spread",K::Float, 0.0f,   1.0f,    0.8f,   0.0f,   "",    "", true },
-    { P::OscAWarpMode,  "osc_a_warp_mode",   "Osc A Warp Mode",   K::Choice, 0.0f,   9.0f,    0.0f,   0.0f,   "",    "Off|Sync|Bend +|Bend -|PWM|Asym|Mirror|FM|RM|Quantize" },
-    { P::OscAWarpAmount,"osc_a_warp_amount", "Osc A Warp Amount", K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscAToFilter,  "osc_a_to_filter",   "Osc A To Filter",   K::Bool,   0.0f,   1.0f,    1.0f },
+    ParamSpec& add(P p, juce::String id, juce::String name, K kind, float mn, float mx, float def, float centre = 0.0f,
+                   juce::String unit = {}, juce::String choices = {})
+    {
+        jassert(static_cast<int>(p) == static_cast<int>(specs.size())); // table order must match enum order
+        ParamSpec s;
+        s.param = p;
+        s.id = std::move(id);
+        s.name = std::move(name);
+        s.kind = kind;
+        s.min = mn;
+        s.max = mx;
+        s.def = def;
+        s.centre = centre;
+        s.unit = std::move(unit);
+        s.choices = std::move(choices);
+        specs.push_back(std::move(s));
+        return specs.back();
+    }
 
-    { P::OscBOn,        "osc_b_on",          "Osc B On",          K::Bool,   0.0f,   1.0f,    0.0f },
-    { P::OscBTable,     "osc_b_table",       "Osc B Table",       K::Choice, 0.0f,   10.0f,   0.0f,   0.0f,   "",    "Basic Shapes|PWM|Harmonic Sweep|Formant|FM Growl|Sync Saw|Wavefold|Digital|Spectral|Organ|User", false, false },
-    { P::OscBLevel,     "osc_b_level",       "Osc B Level",       K::Float,  0.0f,   1.0f,    0.75f,  0.0f,   "",    "", true },
-    { P::OscBPan,       "osc_b_pan",         "Osc B Pan",         K::Float, -1.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscBWtPos,     "osc_b_wt_pos",      "Osc B WT Position", K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscBOctave,    "osc_b_octave",      "Osc B Octave",      K::Int,   -4.0f,   4.0f,    0.0f,   0.0f,   "oct" },
-    { P::OscBSemi,      "osc_b_semi",        "Osc B Semi",        K::Int,  -12.0f,  12.0f,    0.0f,   0.0f,   "st" },
-    { P::OscBFine,      "osc_b_fine",        "Osc B Fine",        K::Float,-100.0f, 100.0f,   0.0f,   0.0f,   "ct",  "", true },
-    { P::OscBCoarse,    "osc_b_coarse",      "Osc B Coarse",      K::Float, -48.0f,  48.0f,   0.0f,   0.0f,   "st",  "", true },
-    { P::OscBPhase,     "osc_b_phase",       "Osc B Phase",       K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscBPhaseRand, "osc_b_phase_rand",  "Osc B Phase Rand",  K::Float,  0.0f,   1.0f,    1.0f },
-    { P::OscBUnison,    "osc_b_unison",      "Osc B Unison",      K::Int,    1.0f,   16.0f,   1.0f },
-    { P::OscBDetune,    "osc_b_detune",      "Osc B Detune",      K::Float,  0.0f,   1.0f,    0.25f,  0.0f,   "",    "", true },
-    { P::OscBBlend,     "osc_b_blend",       "Osc B Blend",       K::Float,  0.0f,   1.0f,    0.75f,  0.0f,   "",    "", true },
-    { P::OscBSpread,    "osc_b_spread",      "Osc B Stereo Spread",K::Float, 0.0f,   1.0f,    0.8f,   0.0f,   "",    "", true },
-    { P::OscBWarpMode,  "osc_b_warp_mode",   "Osc B Warp Mode",   K::Choice, 0.0f,   9.0f,    0.0f,   0.0f,   "",    "Off|Sync|Bend +|Bend -|PWM|Asym|Mirror|FM|RM|Quantize" },
-    { P::OscBWarpAmount,"osc_b_warp_amount", "Osc B Warp Amount", K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::OscBToFilter,  "osc_b_to_filter",   "Osc B To Filter",   K::Bool,   0.0f,   1.0f,    1.0f },
+    void addOsc(const OscParamIds& o, const juce::String& L, bool on)
+    {
+        const auto l = L.toLowerCase();
+        const juce::String pid = "osc_" + l + "_", pn = "Osc " + L + " ";
+        add(o.on, pid + "on", pn + "On", K::Bool, 0, 1, on ? 1.0f : 0.0f);
+        add(o.table, pid + "table", pn + "Table", K::Choice, 0, 10, 0, 0, {}, kTableChoices).automatable = false;
+        add(o.level, pid + "level", pn + "Level", K::Float, 0, 1, 0.75f);
+        add(o.pan, pid + "pan", pn + "Pan", K::Float, -1, 1, 0);
+        add(o.wtPos, pid + "wt_pos", pn + "WT Position", K::Float, 0, 1, 0);
+        add(o.octave, pid + "octave", pn + "Octave", K::Int, -4, 4, 0, 0, "oct");
+        add(o.semi, pid + "semi", pn + "Semi", K::Int, -12, 12, 0, 0, "st");
+        add(o.fine, pid + "fine", pn + "Fine", K::Float, -100, 100, 0, 0, "ct");
+        add(o.coarse, pid + "coarse", pn + "Coarse", K::Float, -48, 48, 0, 0, "st");
+        add(o.phase, pid + "phase", pn + "Phase", K::Float, 0, 1, 0);
+        add(o.phaseRand, pid + "phase_rand", pn + "Phase Rand", K::Float, 0, 1, 1);
+        add(o.unison, pid + "unison", pn + "Unison", K::Int, 1, 16, 1);
+        add(o.detune, pid + "detune", pn + "Detune", K::Float, 0, 1, 0.25f);
+        add(o.blend, pid + "blend", pn + "Blend", K::Float, 0, 1, 0.75f);
+        add(o.spread, pid + "spread", pn + "Stereo Spread", K::Float, 0, 1, 0.8f);
+        add(o.warpMode, pid + "warp_mode", pn + "Warp Mode", K::Choice, 0, 9, 0, 0, {}, kWarpChoices);
+        add(o.warpAmount, pid + "warp_amount", pn + "Warp Amount", K::Float, 0, 1, 0);
+        add(o.toFilter, pid + "to_filter", pn + "To Filter", K::Bool, 0, 1, 1);
+    }
 
-    { P::SubOn,            "sub_on",            "Sub On",            K::Bool,   0.0f,   1.0f,    0.0f },
-    { P::SubShape,         "sub_shape",         "Sub Shape",         K::Choice, 0.0f,   3.0f,    0.0f,   0.0f,   "",    "Sine|Triangle|Saw|Square" },
-    { P::SubOctave,        "sub_octave",        "Sub Octave",        K::Choice, 0.0f,   1.0f,    0.0f,   0.0f,   "",    "-1|-2" },
-    { P::SubLevel,         "sub_level",         "Sub Level",         K::Float,  0.0f,   1.0f,    0.75f,  0.0f,   "",    "", true },
-    { P::SubPan,           "sub_pan",           "Sub Pan",           K::Float, -1.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::SubToFilter,      "sub_to_filter",     "Sub To Filter",     K::Bool,   0.0f,   1.0f,    0.0f },
+    juce::String destinationChoices() const
+    {
+        juce::StringArray names { "None" };
+        for (int d = 1; d < kNumModDestinations; ++d)
+            names.add(specs[static_cast<size_t>(kModDestinations[d])].name);
+        return names.joinIntoString("|");
+    }
 
-    { P::NoiseOn,          "noise_on",          "Noise On",          K::Bool,   0.0f,   1.0f,    0.0f },
-    { P::NoiseType,        "noise_type",        "Noise Type",        K::Choice, 0.0f,   4.0f,    0.0f,   0.0f,   "",    "White|Pink|Brown|Crackle|Digital" },
-    { P::NoiseLevel,       "noise_level",       "Noise Level",       K::Float,  0.0f,   1.0f,    0.5f,   0.0f,   "",    "", true },
-    { P::NoisePan,         "noise_pan",         "Noise Pan",         K::Float, -1.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::NoiseToFilter,    "noise_to_filter",   "Noise To Filter",   K::Bool,   0.0f,   1.0f,    1.0f },
+    Builder()
+    {
+        specs.reserve(static_cast<size_t>(kNumParams));
 
-    { P::FilterOn,         "filter_on",         "Filter On",         K::Bool,   0.0f,   1.0f,    0.0f },
-    { P::FilterType,       "filter_type",       "Filter Type",       K::Choice, 0.0f,   9.0f,    1.0f,   0.0f,   "",    "LP 12|LP 24|HP 12|HP 24|BP 12|BP 24|Notch 12|Notch 24|Ladder 12|Ladder 24" },
-    { P::FilterCutoff,     "filter_cutoff",     "Filter Cutoff",     K::Float,  20.0f,  20000.0f,2000.0f,1000.0f,"Hz",  "", true },
-    { P::FilterResonance,  "filter_resonance",  "Filter Resonance",  K::Float,  0.0f,   1.0f,    0.1f,   0.0f,   "",    "", true },
-    { P::FilterDrive,      "filter_drive",      "Filter Drive",      K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
-    { P::FilterMix,        "filter_mix",        "Filter Mix",        K::Float,  0.0f,   1.0f,    1.0f,   0.0f,   "",    "", true },
-    { P::FilterKeyTrack,   "filter_keytrack",   "Filter Key Track",  K::Float,  0.0f,   1.0f,    0.0f,   0.0f,   "",    "", true },
+        add(P::MasterVolume, "master_volume", "Master Volume", K::Float, -60, 6, -6, -12, "dB");
+        add(P::Polyphony, "polyphony", "Polyphony", K::Int, 1, 16, 8);
+        add(P::PitchBendRange, "pitch_bend_range", "Pitch Bend Range", K::Int, 0, 48, 2, 0, "st");
+        add(P::VoiceMode, "voice_mode", "Voice Mode", K::Choice, 0, 2, 0, 0, {}, "Poly|Mono|Legato");
+        add(P::GlideTime, "glide_time", "Glide Time", K::Float, 0, 5000, 0, 250, "ms");
+        add(P::GlideMode, "glide_mode", "Glide Mode", K::Choice, 0, 1, 0, 0, {}, "Always|Legato");
 
-    { P::Env1Attack,       "env1_attack",       "Env 1 Attack",      K::Float,  0.0f,   kMaxEnvMs, 1.0f,  500.0f, "ms" },
-    { P::Env1Decay,        "env1_decay",        "Env 1 Decay",       K::Float,  0.0f,   kMaxEnvMs, 1000.0f, 500.0f, "ms" },
-    { P::Env1Sustain,      "env1_sustain",      "Env 1 Sustain",     K::Float,  0.0f,   1.0f,    1.0f },
-    { P::Env1Release,      "env1_release",      "Env 1 Release",     K::Float,  0.0f,   kMaxEnvMs, 15.0f, 500.0f, "ms" },
-    { P::Env1AttackCurve,  "env1_attack_curve", "Env 1 Attack Curve",K::Float, -1.0f,   1.0f,    0.0f },
-    { P::Env1DecayCurve,   "env1_decay_curve",  "Env 1 Decay Curve", K::Float, -1.0f,   1.0f,    -0.6f },
-    { P::Env1ReleaseCurve, "env1_release_curve","Env 1 Release Curve",K::Float,-1.0f,   1.0f,    -0.6f },
+        addOsc(kOscParams[0], "A", true);
+        addOsc(kOscParams[1], "B", false);
+
+        add(P::SubOn, "sub_on", "Sub On", K::Bool, 0, 1, 0);
+        add(P::SubShape, "sub_shape", "Sub Shape", K::Choice, 0, 3, 0, 0, {}, "Sine|Triangle|Saw|Square");
+        add(P::SubOctave, "sub_octave", "Sub Octave", K::Choice, 0, 1, 0, 0, {}, "-1|-2");
+        add(P::SubLevel, "sub_level", "Sub Level", K::Float, 0, 1, 0.75f);
+        add(P::SubPan, "sub_pan", "Sub Pan", K::Float, -1, 1, 0);
+        add(P::SubToFilter, "sub_to_filter", "Sub To Filter", K::Bool, 0, 1, 0);
+
+        add(P::NoiseOn, "noise_on", "Noise On", K::Bool, 0, 1, 0);
+        add(P::NoiseType, "noise_type", "Noise Type", K::Choice, 0, 4, 0, 0, {}, "White|Pink|Brown|Crackle|Digital");
+        add(P::NoiseLevel, "noise_level", "Noise Level", K::Float, 0, 1, 0.5f);
+        add(P::NoisePan, "noise_pan", "Noise Pan", K::Float, -1, 1, 0);
+        add(P::NoiseToFilter, "noise_to_filter", "Noise To Filter", K::Bool, 0, 1, 1);
+
+        add(P::FilterOn, "filter_on", "Filter On", K::Bool, 0, 1, 0);
+        add(P::FilterType, "filter_type", "Filter Type", K::Choice, 0, 9, 1, 0, {},
+            "LP 12|LP 24|HP 12|HP 24|BP 12|BP 24|Notch 12|Notch 24|Ladder 12|Ladder 24");
+        add(P::FilterCutoff, "filter_cutoff", "Filter Cutoff", K::Float, 20, 20000, 2000, 1000, "Hz");
+        add(P::FilterResonance, "filter_resonance", "Filter Resonance", K::Float, 0, 1, 0.1f);
+        add(P::FilterDrive, "filter_drive", "Filter Drive", K::Float, 0, 1, 0);
+        add(P::FilterMix, "filter_mix", "Filter Mix", K::Float, 0, 1, 1);
+        add(P::FilterKeyTrack, "filter_keytrack", "Filter Key Track", K::Float, 0, 1, 0);
+
+        for (int e = 0; e < kNumEnvelopes; ++e)
+        {
+            const juce::String pid = "env" + juce::String(e + 1) + "_", pn = "Env " + juce::String(e + 1) + " ";
+            add(envParam(e, EnvField::Attack), pid + "attack", pn + "Attack", K::Float, 0, kMaxEnvMs, e == 0 ? 1.0f : 5.0f, 500, "ms");
+            add(envParam(e, EnvField::Decay), pid + "decay", pn + "Decay", K::Float, 0, kMaxEnvMs, 1000, 500, "ms");
+            add(envParam(e, EnvField::Sustain), pid + "sustain", pn + "Sustain", K::Float, 0, 1, e == 0 ? 1.0f : 0.5f);
+            add(envParam(e, EnvField::Release), pid + "release", pn + "Release", K::Float, 0, kMaxEnvMs, e == 0 ? 15.0f : 300.0f, 500, "ms");
+            add(envParam(e, EnvField::AttackCurve), pid + "attack_curve", pn + "Attack Curve", K::Float, -1, 1, 0);
+            add(envParam(e, EnvField::DecayCurve), pid + "decay_curve", pn + "Decay Curve", K::Float, -1, 1, -0.6f);
+            add(envParam(e, EnvField::ReleaseCurve), pid + "release_curve", pn + "Release Curve", K::Float, -1, 1, -0.6f);
+        }
+
+        for (int l = 0; l < kNumLfos; ++l)
+        {
+            const juce::String pid = "lfo" + juce::String(l + 1) + "_", pn = "LFO " + juce::String(l + 1) + " ";
+            add(lfoParam(l, LfoField::Rate), pid + "rate", pn + "Rate", K::Float, 0.01f, 50.0f, 2.0f, 2.0f, "Hz");
+            add(lfoParam(l, LfoField::Sync), pid + "sync", pn + "Sync", K::Bool, 0, 1, 0);
+            add(lfoParam(l, LfoField::SyncDiv), pid + "sync_div", pn + "Sync Division", K::Choice, 0,
+                static_cast<float>(kNumSyncDivisions - 1), 7, 0, {}, kSyncDivisionNames);
+            add(lfoParam(l, LfoField::Mode), pid + "mode", pn + "Mode", K::Choice, 0, 2, 0, 0, {}, "Trig|Env|Free");
+            add(lfoParam(l, LfoField::Phase), pid + "phase", pn + "Start Phase", K::Float, 0, 1, 0);
+        }
+
+        for (int m = 0; m < kNumMacros; ++m)
+            add(macroParam(m), "macro" + juce::String(m + 1), "Macro " + juce::String(m + 1), K::Float, 0, 1, 0);
+
+        const auto dests = destinationChoices();
+        for (int s = 0; s < kNumModSlots; ++s)
+        {
+            const juce::String pid = "mod" + juce::String(s + 1) + "_", pn = "Mod " + juce::String(s + 1) + " ";
+            add(modParam(s, ModField::Source), pid + "source", pn + "Source", K::Choice, 0,
+                static_cast<float>(kNumModSources - 1), 0, 0, {}, kModSourceNames).automatable = false;
+            add(modParam(s, ModField::Aux), pid + "aux", pn + "Aux Source", K::Choice, 0,
+                static_cast<float>(kNumModSources - 1), 0, 0, {}, kModSourceNames).automatable = false;
+            add(modParam(s, ModField::Dest), pid + "dest", pn + "Destination", K::Choice, 0,
+                static_cast<float>(kNumModDestinations - 1), 0, 0, {}, dests).automatable = false;
+            add(modParam(s, ModField::Amount), pid + "amount", pn + "Amount", K::Float, -1, 1, 0);
+            add(modParam(s, ModField::Curve), pid + "curve", pn + "Curve", K::Float, -1, 1, 0);
+            add(modParam(s, ModField::Bipolar), pid + "bipolar", pn + "Bipolar", K::Bool, 0, 1, 0);
+        }
+
+        jassert(static_cast<int>(specs.size()) == kNumParams);
+
+        for (int d = 1; d < kNumModDestinations; ++d)
+            specs[static_cast<size_t>(kModDestinations[d])].modulatable = true;
+    }
 };
-// clang-format on
 
-static_assert(std::size(kSpecs) == static_cast<size_t>(P::Count), "kSpecs must list every parameter");
+const Builder& builder()
+{
+    static const Builder b;
+    return b;
+}
 
 struct Tables
 {
     std::array<juce::NormalisableRange<float>, kNumParams> ranges;
+    std::unordered_map<juce::String, P> byId;
 
     Tables()
     {
-        for (size_t i = 0; i < std::size(kSpecs); ++i)
+        for (int i = 0; i < kNumParams; ++i)
         {
-            const auto& s = kSpecs[i];
-            jassert(static_cast<size_t>(s.param) == i); // table order must match enum order
-
+            const auto& s = paramSpec(i);
             juce::NormalisableRange<float> r { s.min, s.max };
             if (s.kind != ParamKind::Float)
                 r.interval = 1.0f;
             else if (s.centre != 0.0f && s.centre > s.min && s.centre < s.max)
                 r.setSkewForCentre(s.centre);
-            ranges[i] = r;
+            ranges[static_cast<size_t>(i)] = r;
+            byId[s.id] = s.param;
         }
     }
 };
@@ -119,13 +187,20 @@ const Tables& tables()
 
 juce::String unitSuffix(const ParamSpec& s)
 {
-    return juce::String(s.unit).isEmpty() ? juce::String() : " " + juce::String(s.unit);
+    return s.unit.isEmpty() ? juce::String() : " " + s.unit;
 }
 } // namespace
 
 const ParamSpec& paramSpec(P p)
 {
-    return kSpecs[static_cast<size_t>(p)];
+    return builder().specs[static_cast<size_t>(p)];
+}
+
+P paramFromId(const juce::String& id)
+{
+    const auto& m = tables().byId;
+    const auto it = m.find(id);
+    return it != m.end() ? it->second : P::Count;
 }
 
 const juce::NormalisableRange<float>& paramRange(P p)

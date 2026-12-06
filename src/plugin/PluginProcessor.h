@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/Lfo.h"
 #include "dsp/RealtimeHandoff.h"
 #include "dsp/SynthEngine.h"
 #include "dsp/Wavetable.h"
@@ -51,8 +52,17 @@ public:
     bool loadUserWavetable(int osc, const juce::File& file);
     dsp::WavetablePtr getCurrentWavetable(int osc) const;
 
+    // ---- LFO shapes (message thread) ------------------------------------------
+    void setLfoShape(int lfo, const dsp::LfoShape& shape);
+    dsp::LfoShape getLfoShape(int lfo) const;
+
+    /** Read-only access for UI feedback (live modulation values are atomics). */
+    const dsp::SynthEngine& getEngine() const noexcept { return engine; }
+
 private:
-    void timerCallback() override { updateWavetables(); }
+    void timerCallback() override;
+    void loadLfoShapesFromState();
+    void publishLfoShape(int lfo);
 
     juce::AudioProcessorValueTreeState apvts;
     ParamBinding binding;
@@ -68,6 +78,9 @@ private:
     };
     std::array<TableSlot, kNumWavetableOscs> tableSlots;
     dsp::WavetablePtr subTable; // immutable for the processor's lifetime
+
+    std::array<dsp::LfoShape, kNumLfos> lfoShapes;
+    std::array<dsp::RealtimeHandoff<dsp::LfoTable>, kNumLfos> lfoHandoffs;
     juce::CriticalSection tableLock; // message-side table bookkeeping (timer vs host thread)
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> masterGain;

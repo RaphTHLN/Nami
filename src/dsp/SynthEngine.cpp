@@ -25,6 +25,74 @@ void SynthEngine::reset() noexcept
     sustainDown = false;
     stackSize = 0;
     lastNotePitch = -1.0f;
+    channelPressure.fill(0.0f);
+    channelSlide.fill(0.0f);
+    channelBend.fill(0.0f);
+    polyPressure.fill(0.0f);
+    freeLfoPhase.fill(0.0f);
+    for (auto& d : liveDest)
+        d.store(-1.0f, std::memory_order_relaxed);
+}
+
+const Voice* SynthEngine::getNewestVoice() const noexcept
+{
+    const Voice* newest = nullptr;
+    for (const auto& v : voices)
+        if (v.isActive() && !v.isKilling() && (newest == nullptr || v.order > newest->order))
+            newest = &v;
+    return newest;
+}
+
+void SynthEngine::advanceFreeLfos(int n) noexcept
+{
+    const double sr = sampleRate;
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        const bool sync = smoothed.asBool(lfoParam(k, LfoField::Sync));
+        const int div = smoothed.asInt(lfoParam(k, LfoField::SyncDiv));
+        if (sync && transport.playing)
+        {
+            // Lock free-running synced LFOs to the host's musical position.
+            const double ppq = transport.ppqAtBlockStart + static_cast<double>(blockSamplePos) * transport.bpm / (60.0 * sr);
+            const double beats = kSyncDivisionBeats[std::clamp(div, 0, kNumSyncDivisions - 1)];
+            const double ph = ppq / beats + smoothed[lfoParam(k, LfoField::Phase)];
+            freeLfoPhase[static_cast<size_t>(k)] = static_cast<float>(ph - std::floor(ph));
+        }
+        else
+        {
+            const float hz = lfoFrequency(sync, div, smoothed[lfoParam(k, LfoField::Rate)], transport.bpm);
+            float& ph = freeLfoPhase[static_cast<size_t>(k)];
+            ph += hz * static_cast<float>(n) / static_cast<float>(sr);
+            ph -= std::floor(ph);
+        }
+    }
+}
+
+void SynthEngine::publishLiveValues() noexcept
+{
+    const Voice* v = getNewestVoice();
+    for (int d = 0; d < kNumModDestinations; ++d)
+    {
+        const float value = (v != nullptr && matrix.touches(d)) ? v->getModulatedNorms()[static_cast<size_t>(d)] : -1.0f;
+        liveDest[static_cast<size_t>(d)].store(value, std::memory_order_relaxed);
+    }
+    for (int s = 0; s < kNumModSources; ++s)
+    {
+        float value = 0.0f;
+        if (v != nullptr)
+            value = v->getSourceValues()[static_cast<size_t>(s)];
+        else if (s == static_cast<int>(ModSource::ModWheel))
+            value = modWheel;
+        else if (s >= static_cast<int>(ModSource::Macro1) && s <= static_cast<int>(ModSource::Macro4))
+            value = smoothed[macroParam(s - static_cast<int>(ModSource::Macro1))];
+        liveSource[static_cast<size_t>(s)].store(value, std::memory_order_relaxed);
+    }
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        const bool free = smoothed.asInt(lfoParam(k, LfoField::Mode)) == static_cast<int>(LfoMode::Free);
+        liveLfoPhase[static_cast<size_t>(k)].store(free || v == nullptr ? freeLfoPhase[static_cast<size_t>(k)] : -1.0f,
+                                                   std::memory_order_relaxed);
+    }
 }
 
 void SynthEngine::setTable(int oscIndex, const Wavetable* table) noexcept
@@ -61,11 +129,24 @@ VoiceContext SynthEngine::makeContext() const noexcept
 {
     VoiceContext ctx;
     ctx.params = &smoothed;
+    ctx.matrix = &matrix;
     ctx.tables[0] = tables[0];
     ctx.tables[1] = tables[1];
     ctx.subTable = subTable;
+    for (int k = 0; k < kNumLfos; ++k)
+    {
+        ctx.lfoTables[k] = lfoTables[static_cast<size_t>(k)];
+        ctx.freeLfoPhase[k] = freeLfoPhase[static_cast<size_t>(k)];
+    }
     ctx.sampleRate = sampleRate;
+    ctx.pitchBend = pitchBend;
     ctx.pitchBendSemis = pitchBend * smoothed[P::PitchBendRange];
+    ctx.modWheel = modWheel;
+    ctx.channelPressure = channelPressure.data();
+    ctx.polyPressure = polyPressure.data();
+    ctx.channelBend = channelBend.data();
+    ctx.channelSlide = channelSlide.data();
+    ctx.bpm = transport.bpm;
     return ctx;
 }
 
@@ -96,6 +177,8 @@ void SynthEngine::process(float* outL, float* outR, int numSamples, const juce::
         smoothed = target;
         smoothedInitialised = true;
     }
+    matrix.configure(target);
+    blockSamplePos = 0;
 
     int pos = 0;
     for (auto it = midi.findNextSamplePosition(midiSampleOffset); it != midi.cend(); ++it)
@@ -113,6 +196,7 @@ void SynthEngine::process(float* outL, float* outR, int numSamples, const juce::
     }
     if (pos < numSamples)
         renderRange(outL + pos, outR + pos, numSamples - pos);
+    publishLiveValues();
 }
 
 void SynthEngine::smoothParameters() noexcept
@@ -139,12 +223,14 @@ void SynthEngine::renderRange(float* outL, float* outR, int numSamples) noexcept
         const int n = std::min(kControlRate, numSamples - pos);
         smoothCoef = 1.0f - std::exp(-static_cast<float>(n) / (kSmoothingSeconds * static_cast<float>(sampleRate)));
         smoothParameters();
+        advanceFreeLfos(n);
         const auto ctx = makeContext();
 
         for (auto& v : voices)
             if (v.isActive())
                 v.render(ctx, outL + pos, outR + pos, n);
         pos += n;
+        blockSamplePos += n;
     }
 }
 
@@ -391,6 +477,7 @@ void SynthEngine::handleMidiBytes(const uint8_t* d, int size) noexcept
         switch (d1)
         {
         case 1: modWheel = static_cast<float>(d2) / 127.0f; break;
+        case 74: channelSlide[static_cast<size_t>(channel)] = static_cast<float>(d2) / 127.0f; break;
         case 64: setSustain(d2 >= 64); break;
         case 120: allSoundOff(); break;
         case 121: pitchBend = 0.0f; modWheel = 0.0f; setSustain(false); break;
@@ -400,6 +487,12 @@ void SynthEngine::handleMidiBytes(const uint8_t* d, int size) noexcept
         break;
     case 0xE0:
         pitchBend = std::clamp(static_cast<float>((d1 | (d2 << 7)) - 8192) / 8192.0f, -1.0f, 1.0f);
+        break;
+    case 0xD0:
+        channelPressure[static_cast<size_t>(channel)] = static_cast<float>(d1) / 127.0f;
+        break;
+    case 0xA0:
+        polyPressure[static_cast<size_t>(d1)] = static_cast<float>(d2) / 127.0f;
         break;
     default:
         break;

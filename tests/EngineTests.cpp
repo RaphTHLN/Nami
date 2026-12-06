@@ -31,7 +31,7 @@ struct EngineFixture
 TEST_CASE("A note produces sound and decays to silence after release", "[dsp][engine]")
 {
     EngineFixture f;
-    f.params[P::Env1Release] = 50.0f;
+    f.params[envParam(0, EnvField::Release)] = 50.0f;
     std::vector<float> l, r;
     test::renderEngine(f.engine, f.params, sr, 1.0, l, r, [](int block, int, juce::MidiBuffer& midi) {
         if (block == 0)
@@ -49,7 +49,7 @@ TEST_CASE("A note produces sound and decays to silence after release", "[dsp][en
 TEST_CASE("MIDI is sample-accurate inside a block", "[dsp][engine][midi]")
 {
     EngineFixture f;
-    f.params[P::Env1Attack] = 0.0f;
+    f.params[envParam(0, EnvField::Attack)] = 0.0f;
     f.params[P::OscAPhase] = 0.25f; // start at the peak of the waveform: non-zero first sample
     f.params[P::OscAPhaseRand] = 0.0f;
     f.params[P::OscAWtPos] = 0.0f;  // sine
@@ -90,7 +90,7 @@ TEST_CASE("Polyphony limit and voice stealing", "[dsp][engine][voices]")
 TEST_CASE("Sustain pedal holds notes until released", "[dsp][engine][midi]")
 {
     EngineFixture f;
-    f.params[P::Env1Release] = 1.0f;
+    f.params[envParam(0, EnvField::Release)] = 1.0f;
     std::vector<float> l(256), r(256);
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
@@ -135,7 +135,7 @@ TEST_CASE("Engine output through MIDI is alias-free at a high note", "[dsp][engi
 {
     EngineFixture f;
     f.params[P::OscAWtPos] = 2.0f / 3.0f; // saw
-    f.params[P::Env1Attack] = 0.0f;
+    f.params[envParam(0, EnvField::Attack)] = 0.0f;
     f.params[P::OscAPhaseRand] = 0.0f;
     std::vector<float> l, r;
     test::renderEngine(f.engine, f.params, sr, 1.6, l, r, [](int block, int, juce::MidiBuffer& midi) {

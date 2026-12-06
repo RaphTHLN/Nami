@@ -8,6 +8,19 @@ namespace
 {
 constexpr P kTableParams[] = { P::OscATable, P::OscBTable };
 constexpr int kUserTableIndex = dsp::WavetableFactory::kNumFactoryTables; // last choice
+const juce::Identifier kLfoShapesId { "LFO_SHAPES" };
+juce::Identifier lfoShapeProperty(int lfo) { return juce::Identifier("lfo" + juce::String(lfo + 1)); }
+
+dsp::LfoShape defaultLfoShape(int lfo)
+{
+    switch (lfo)
+    {
+    case 0: return dsp::LfoShape::triangle();
+    case 1: return dsp::LfoShape::sine();
+    case 2: return dsp::LfoShape::sawDown();
+    default: return dsp::LfoShape::square();
+    }
+}
 } // namespace
 
 NamiProcessor::NamiProcessor()
@@ -18,6 +31,8 @@ NamiProcessor::NamiProcessor()
     values.setDefaults();
     subTable = dsp::WavetableFactory::getSubTable();
     updateWavetables();
+    for (int i = 0; i < kNumLfos; ++i)
+        setLfoShape(i, defaultLfoShape(i));
     startTimerHz(20);
 }
 
@@ -53,6 +68,18 @@ void NamiProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuf
     binding.snapshot(values);
     for (int i = 0; i < kNumWavetableOscs; ++i)
         engine.setTable(i, tableSlots[static_cast<size_t>(i)].handoff.acquire());
+    for (int i = 0; i < kNumLfos; ++i)
+        engine.setLfoTable(i, lfoHandoffs[static_cast<size_t>(i)].acquire());
+
+    dsp::SynthEngine::Transport transport;
+    if (auto* playHead = getPlayHead())
+        if (const auto pos = playHead->getPosition())
+        {
+            transport.bpm = pos->getBpm().orFallback(120.0);
+            transport.ppqAtBlockStart = pos->getPpqPosition().orFallback(0.0);
+            transport.playing = pos->getIsPlaying();
+        }
+    engine.setTransport(transport);
 
     float* left = buffer.getWritePointer(0);
     if (numChannels >= 2)
@@ -130,6 +157,45 @@ dsp::WavetablePtr NamiProcessor::getCurrentWavetable(int osc) const
     return tableSlots[static_cast<size_t>(std::clamp(osc, 0, kNumWavetableOscs - 1))].handoff.getPublished();
 }
 
+void NamiProcessor::timerCallback()
+{
+    updateWavetables();
+    for (auto& h : lfoHandoffs)
+        h.collectGarbage();
+}
+
+void NamiProcessor::publishLfoShape(int lfo)
+{
+    lfoHandoffs[static_cast<size_t>(lfo)].publish(dsp::LfoTable::render(lfoShapes[static_cast<size_t>(lfo)]));
+}
+
+void NamiProcessor::setLfoShape(int lfo, const dsp::LfoShape& shape)
+{
+    if (lfo < 0 || lfo >= kNumLfos)
+        return;
+    auto s = shape;
+    s.sanitise();
+    lfoShapes[static_cast<size_t>(lfo)] = s;
+    publishLfoShape(lfo);
+    auto tree = apvts.state.getOrCreateChildWithName(kLfoShapesId, nullptr);
+    tree.setProperty(lfoShapeProperty(lfo), s.toString(), nullptr);
+}
+
+dsp::LfoShape NamiProcessor::getLfoShape(int lfo) const
+{
+    return lfoShapes[static_cast<size_t>(std::clamp(lfo, 0, kNumLfos - 1))];
+}
+
+void NamiProcessor::loadLfoShapesFromState()
+{
+    const auto tree = apvts.state.getChildWithName(kLfoShapesId);
+    for (int i = 0; i < kNumLfos; ++i)
+    {
+        const auto str = tree.getProperty(lfoShapeProperty(i)).toString();
+        setLfoShape(i, str.isNotEmpty() ? dsp::LfoShape::fromString(str) : defaultLfoShape(i));
+    }
+}
+
 juce::AudioProcessorEditor* NamiProcessor::createEditor()
 {
     return new NamiEditor(*this);
@@ -147,6 +213,7 @@ void NamiProcessor::setStateInformation(const void* data, int sizeInBytes)
         if (xml->hasTagName(apvts.state.getType()))
             apvts.replaceState(juce::ValueTree::fromXml(*xml));
     updateWavetables();
+    loadLfoShapesFromState();
 }
 } // namespace nami
 

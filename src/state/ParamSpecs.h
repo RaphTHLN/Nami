@@ -7,9 +7,23 @@
 
 namespace nami
 {
+inline constexpr int kNumEnvelopes = 4;
+inline constexpr int kNumLfos = 4;
+inline constexpr int kNumMacros = 4;
+inline constexpr int kNumModSlots = 32;
+
+enum class EnvField : int { Attack, Decay, Sustain, Release, AttackCurve, DecayCurve, ReleaseCurve, Count };
+enum class LfoField : int { Rate, Sync, SyncDiv, Mode, Phase, Count };
+enum class ModField : int { Source, Aux, Dest, Amount, Curve, Bipolar, Count };
+
+inline constexpr int kEnvFields = static_cast<int>(EnvField::Count);
+inline constexpr int kLfoFields = static_cast<int>(LfoField::Count);
+inline constexpr int kModFields = static_cast<int>(ModField::Count);
+
 /** Every automatable parameter of the synth. The order is the storage order of
     ParamValues; ids (strings) are what hosts and presets see, so the enum can be
-    reordered freely but ids must never change. */
+    reordered freely but ids must never change. Repeated groups (envelopes, LFOs,
+    mod slots) are reserved as ranges and addressed with the helpers below. */
 enum class P : int
 {
     // --- Global / voicing
@@ -37,17 +51,32 @@ enum class P : int
     // --- Filter
     FilterOn, FilterType, FilterCutoff, FilterResonance, FilterDrive, FilterMix, FilterKeyTrack,
 
-    // --- Envelope 1 (amplitude)
-    Env1Attack,
-    Env1Decay,
-    Env1Sustain,
-    Env1Release,
-    Env1AttackCurve,
-    Env1DecayCurve,
-    Env1ReleaseCurve,
+    // --- Repeated groups
+    EnvBase,
+    LfoBase = EnvBase + kNumEnvelopes * kEnvFields,
+    MacroBase = LfoBase + kNumLfos * kLfoFields,
+    ModBase = MacroBase + kNumMacros,
+    GroupsEnd = ModBase + kNumModSlots * kModFields,
 
-    Count
+    Count = GroupsEnd
 };
+
+constexpr P envParam(int env, EnvField f) noexcept
+{
+    return static_cast<P>(static_cast<int>(P::EnvBase) + env * kEnvFields + static_cast<int>(f));
+}
+constexpr P lfoParam(int lfo, LfoField f) noexcept
+{
+    return static_cast<P>(static_cast<int>(P::LfoBase) + lfo * kLfoFields + static_cast<int>(f));
+}
+constexpr P macroParam(int macro) noexcept
+{
+    return static_cast<P>(static_cast<int>(P::MacroBase) + macro);
+}
+constexpr P modParam(int slot, ModField f) noexcept
+{
+    return static_cast<P>(static_cast<int>(P::ModBase) + slot * kModFields + static_cast<int>(f));
+}
 
 /** The parameters of one wavetable oscillator, so A and B share code. */
 struct OscParamIds
@@ -78,19 +107,22 @@ enum class ParamKind
 struct ParamSpec
 {
     P param;
-    const char* id;
-    const char* name;
+    juce::String id;
+    juce::String name;
     ParamKind kind;
     float min, max, def;
     float centre = 0.0f;        ///< value placed at the middle of the knob (0 = linear)
-    const char* unit = "";
-    const char* choices = "";   ///< '|' separated, for ParamKind::Choice
+    juce::String unit;
+    juce::String choices;       ///< '|' separated, for ParamKind::Choice
     bool modulatable = false;   ///< may be used as a mod-matrix destination
     bool automatable = true;
 };
 
 const ParamSpec& paramSpec(P p);
 inline const ParamSpec& paramSpec(int index) { return paramSpec(static_cast<P>(index)); }
+
+/** Looks a parameter up by its string id; returns P::Count when unknown. */
+P paramFromId(const juce::String& id);
 
 /** Normalised <-> plain conversion (same mapping as the host sees). */
 const juce::NormalisableRange<float>& paramRange(P p);

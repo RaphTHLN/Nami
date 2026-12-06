@@ -24,7 +24,7 @@ struct Rig
     {
         params.setDefaults();
         params[P::OscAPhaseRand] = 0.0f;
-        params[P::Env1Attack] = 0.0f;
+        params[envParam(0, EnvField::Attack)] = 0.0f;
         engine.prepare(sr, 512);
         engine.setTable(0, tableA.get());
         engine.setTable(1, tableB.get());
