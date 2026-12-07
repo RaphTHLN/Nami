@@ -28,7 +28,7 @@ public:
     /** The credits content (also used by tests / docs). */
     static std::vector<Section> sections();
 
-    static constexpr const char* kRepositoryUrl = "https://github.com/RaphTHLN/nami";
+    static constexpr const char* kRepositoryUrl = "https://github.com/kotoba-audio/Nami";
 
 private:
     juce::Rectangle<float> cardBounds() const;

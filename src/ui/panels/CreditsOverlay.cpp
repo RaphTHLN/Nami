@@ -37,7 +37,7 @@ CreditsOverlay::CreditsOverlay()
     close.setTooltip("Close");
     close.onClick = [this] { hide(); };
     addAndMakeVisible(close);
-    repoLink.setButtonText("github.com/RaphTHLN/nami");
+    repoLink.setButtonText("github.com/kotoba-audio/Nami");
     repoLink.setURL(juce::URL(kRepositoryUrl));
     repoLink.setFont(theme::font(theme::Face::Label, 11.0f), false, juce::Justification::centredLeft);
     repoLink.setColour(juce::HyperlinkButton::textColourId, theme::colour::accent);
