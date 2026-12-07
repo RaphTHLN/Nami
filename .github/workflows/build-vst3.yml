@@ -29,7 +29,7 @@ jobs:
             cmake_extra: -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
             archive: Nami-VST3-Windows-x64.zip
           - name: macOS
-            os: macos-14
+            os: macos-15
             cmake_extra: -G Ninja -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
             archive: Nami-VST3-macOS-Universal.zip
           - name: Linux

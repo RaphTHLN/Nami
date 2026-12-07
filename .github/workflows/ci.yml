@@ -23,7 +23,7 @@ jobs:
             pluginval_bin: ./pluginval
             cmake_extra: -G Ninja
           - name: macOS (Universal)
-            os: macos-14
+            os: macos-15
             pluginval: pluginval_macOS.zip
             pluginval_bin: ./pluginval.app/Contents/MacOS/pluginval
             cmake_extra: -G Ninja -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64
