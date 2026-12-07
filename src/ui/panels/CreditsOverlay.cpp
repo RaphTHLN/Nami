@@ -17,7 +17,7 @@ constexpr float kLineHeight = 15.0f;
 std::vector<CreditsOverlay::Section> CreditsOverlay::sections()
 {
     return {
-        { "Design & development", { juce::String(juce::CharPointer_UTF8("Rapha\xc3\xabl Thieulen")) } },
+        { "Design & development", { "Kotoba Audio" } },
         { "Built with",
           { juce::SystemStats::getJUCEVersion() + " (AGPLv3 / JUCE licence)", "Catch2 (BSL-1.0) for the test suite" } },
         { "Typefaces",
@@ -133,7 +133,7 @@ void CreditsOverlay::paint(juce::Graphics& g)
         materials::drawText(g, "Source code", caption.withTrimmedLeft(12.0f), juce::Justification::centredLeft,
                             colour::textDim);
     }
-    materials::drawText(g, juce::CharPointer_UTF8("\xc2\xa9 2026 Nami. All rights reserved."),
+    materials::drawText(g, juce::CharPointer_UTF8("\xc2\xa9 2026 Kotoba Audio. All rights reserved."),
                         card.reduced(28.0f, 16.0f).removeFromBottom(16.0f), juce::Justification::centredLeft,
                         colour::textDim, Face::Label, 10.0f, false);
 }

@@ -121,7 +121,7 @@ class Preset:
         return self
 
     def json(self):
-        return {"format": "nami-preset", "version": 1, "name": self.name, "author": "Nami Factory",
+        return {"format": "nami-preset", "version": 1, "name": self.name, "author": "Kotoba Audio",
                 "category": self.category, "tags": self.tags, "description": self.description,
                 "params": self.params, "lfoShapes": [], "fxOrder": [0, 8, 7, 1, 2, 3, 4, 5, 6], "wavetables": []}
 

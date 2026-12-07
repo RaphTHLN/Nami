@@ -68,9 +68,9 @@ endif()
 
 juce_add_plugin(Nami
     PRODUCT_NAME "Nami"
-    COMPANY_NAME "Nami Audio"
-    BUNDLE_ID "com.namiaudio.nami"
-    PLUGIN_MANUFACTURER_CODE Nmau
+    COMPANY_NAME "Kotoba Audio"
+    BUNDLE_ID "com.kotobaaudio.nami"
+    PLUGIN_MANUFACTURER_CODE Ktba
     PLUGIN_CODE Nami
     FORMATS ${NAMI_FORMATS}
     IS_SYNTH TRUE
