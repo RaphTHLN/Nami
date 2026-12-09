@@ -25,9 +25,12 @@ public:
     std::function<void()> onChange;
 
 private:
+    void onDialogClosed(int result);
+
     NamiProcessor& processor;
     PresetLibrary lib;
     std::unique_ptr<juce::AlertWindow> dialog;
+    JUCE_DECLARE_WEAK_REFERENCEABLE(PresetController)
 };
 
 /** Header preset bar: favourite star, name (click: browser), ‹ ›, Save. */

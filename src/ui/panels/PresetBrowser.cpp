@@ -72,27 +72,37 @@ void PresetController::saveAs(juce::Component* parent)
     dialog->addTextEditor("tags", current.tags.joinIntoString(", "), "Tags (comma separated)");
     dialog->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    dialog->enterModalState(true, juce::ModalCallbackFunction::create([this](int result) {
-                                if (result == 1 && dialog != nullptr)
-                                {
-                                    auto preset = processor.capturePreset();
-                                    preset.name = dialog->getTextEditorContents("name").trim();
-                                    if (preset.name.isEmpty())
-                                        preset.name = "Untitled";
-                                    preset.category = dialog->getComboBoxComponent("category")->getText();
-                                    preset.author = dialog->getTextEditorContents("author").trim();
-                                    preset.tags = juce::StringArray::fromTokens(dialog->getTextEditorContents("tags"), ",", "");
-                                    preset.tags.trim();
-                                    preset.tags.removeEmptyStrings();
-                                    lib.save(preset);
-                                    lib.rescan();
-                                    processor.applyPreset(preset); // also sets the current name
-                                    if (onChange)
-                                        onChange();
-                                }
-                                dialog.reset();
+    // The modal callback also runs (with 0) when the dialog is deleted with the editor,
+    // after this controller is gone: only touch it through a weak reference.
+    dialog->enterModalState(true, juce::ModalCallbackFunction::create([weak = juce::WeakReference<PresetController>(this)](int result) {
+                                auto* self = weak.get();
+                                if (self == nullptr)
+                                    return;
+                                self->onDialogClosed(result);
                             }),
                             false);
+}
+
+void PresetController::onDialogClosed(int result)
+{
+    if (result == 1 && dialog != nullptr)
+    {
+        auto preset = processor.capturePreset();
+        preset.name = dialog->getTextEditorContents("name").trim();
+        if (preset.name.isEmpty())
+            preset.name = "Untitled";
+        preset.category = dialog->getComboBoxComponent("category")->getText();
+        preset.author = dialog->getTextEditorContents("author").trim();
+        preset.tags = juce::StringArray::fromTokens(dialog->getTextEditorContents("tags"), ",", "");
+        preset.tags.trim();
+        preset.tags.removeEmptyStrings();
+        lib.save(preset);
+        lib.rescan();
+        processor.applyPreset(preset); // also sets the current name
+        if (onChange)
+            onChange();
+    }
+    dialog.reset();
 }
 
 // ====================================================================================

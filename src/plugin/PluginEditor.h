@@ -49,6 +49,8 @@ private:
     };
 
     NamiProcessor& processor;
+    /** Fonts and image cache shared by every open editor (see theme::SharedUiResources). */
+    juce::SharedResourcePointer<ui::theme::SharedUiResources> uiResources;
     ui::NamiLookAndFeel lookAndFeel;
     juce::TooltipWindow tooltips { this, 600 };
     ui::PresetController presets { processor };

@@ -120,7 +120,8 @@ void drawCached(juce::Graphics& g, juce::Rectangle<float> area, const juce::Stri
     const float scale = std::max(0.25f, g.getInternalContext().getPhysicalPixelScaleFactor());
     const auto fullKey = key + "|" + juce::String(area.getWidth(), 2) + "x" + juce::String(area.getHeight(), 2) + "@"
                          + juce::String(scale, 3);
-    static std::map<juce::String, juce::Image> cache;
+    const juce::SharedResourcePointer<SharedUiResources> res;
+    auto& cache = res->imageCache;
     auto it = cache.find(fullKey);
     if (it == cache.end())
     {

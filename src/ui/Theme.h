@@ -4,6 +4,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <map>
+
 /** Design tokens: every colour, size and font used by the UI lives here.
 
     Style: neumorphic / futuristic. One soft lavender-grey surface; elements are
@@ -93,6 +95,19 @@ enum class Face
 
 /** Fonts are embedded (SIL OFL) so the UI looks identical on every OS. */
 juce::Font font(Face face, float height);
+
+/** The embedded typefaces and the image cache of materials::drawCached().
+    Never kept in static storage: hosts such as FL Studio unload the plug-in after
+    JUCE has shut down its font and graphics back-ends (DirectWrite / Direct2D), and
+    a static juce::Typeface or juce::Image released at that point crashes the host.
+    Reached through a juce::SharedResourcePointer; the editor holds one, so
+    everything is built once per editor session and released with the last editor. */
+struct SharedUiResources
+{
+    SharedUiResources();
+    juce::Typeface::Ptr label, title, mono;
+    std::map<juce::String, juce::Image> imageCache;
+};
 
 inline constexpr float kLabelSize = 10.0f;
 inline constexpr float kTitleSize = 15.0f;

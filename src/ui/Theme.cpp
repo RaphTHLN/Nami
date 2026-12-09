@@ -20,17 +20,22 @@ juce::Typeface::Ptr loadEmbedded(const char* originalName)
 
 juce::Typeface::Ptr typeface(Face face)
 {
-    static const juce::Typeface::Ptr label = loadEmbedded("Montserrat-SemiBold.otf");
-    static const juce::Typeface::Ptr title = loadEmbedded("Montserrat-Bold.otf");
-    static const juce::Typeface::Ptr mono = loadEmbedded("NotoSansMono-Medium.ttf");
+    const juce::SharedResourcePointer<SharedUiResources> res;
     switch (face)
     {
-    case Face::Title: return title;
-    case Face::Mono: return mono;
-    default: return label;
+    case Face::Title: return res->title;
+    case Face::Mono: return res->mono;
+    default: return res->label;
     }
 }
 } // namespace
+
+SharedUiResources::SharedUiResources()
+    : label(loadEmbedded("Montserrat-SemiBold.otf")),
+      title(loadEmbedded("Montserrat-Bold.otf")),
+      mono(loadEmbedded("NotoSansMono-Medium.ttf"))
+{
+}
 
 juce::Font font(Face face, float height)
 {

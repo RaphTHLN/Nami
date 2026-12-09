@@ -138,7 +138,7 @@ BoundKnob makeKnob(juce::AudioProcessorValueTreeState& state, P param, const juc
     if (const int dest = modDestinationIndex(param); dest > 0)
     {
         b.knob->onModSourceDropped = [&state, dest](ModSource src) { routing::add(state, src, dest); };
-        b.knob->onContextMenu = [&state, dest, name = spec.name] {
+        b.knob->onContextMenu = [&state, dest, name = spec.name, knob = b.knob.get()] {
             juce::PopupMenu menu;
             menu.addSectionHeader(name);
             const auto slots = routing::slotsFor(state, dest);
@@ -152,10 +152,13 @@ BoundKnob makeKnob(juce::AudioProcessorValueTreeState& state, P param, const juc
             }
             if (slots.empty())
                 menu.addItem(-1, "Drag a modulation source here to route it", false, false);
-            menu.showMenuAsync(juce::PopupMenu::Options(), [&state](int result) {
-                if (result > 0)
-                    routing::clear(state, result - 1);
-            });
+            // Attached to the knob, so the menu closes (result 0) if the editor is deleted
+            // while it is open; `state` belongs to the processor and may be gone by then.
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(knob).withMousePosition(),
+                               [&state, safe = juce::Component::SafePointer<Knob>(knob)](int result) {
+                                   if (safe != nullptr && result > 0)
+                                       routing::clear(state, result - 1);
+                               });
         };
     }
     return b;
