@@ -116,11 +116,13 @@ juce::Image canvas(int w, int h, juce::Graphics*& gOut, std::unique_ptr<juce::Gr
 void textBlock(juce::Graphics& g, const kotoba::FontLibrary& fonts, juce::Rectangle<float> area, float nameSize)
 {
     const auto& p = palette();
-    // Identity, as in the plug-in header: K mark, NAME, katakana.
-    const float baseline = area.getY() + nameSize;
-    kotoba::logo::drawMark(g, { area.getX(), baseline - nameSize * 0.74f, nameSize * 0.8f, nameSize * 0.74f }, p.text,
-                           juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yBottom);
-    float x = area.getX() + nameSize * 0.8f + nameSize * 0.35f;
+    // Identity: the Kotoba Audio wordmark above NAME + katakana (a K mark right next to
+    // the name would read "K NAMI"; same layout as the other Kotoba plug-in banners).
+    const float wordmarkH = nameSize * 0.17f;
+    kotoba::logo::drawWordmark(g, { area.getX(), area.getY(), nameSize * 4.0f, wordmarkH }, p.text,
+                               juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yTop);
+    const float baseline = area.getY() + wordmarkH + nameSize * 0.2f + nameSize;
+    float x = area.getX();
     x += run(g, fonts, "Nami", sized(kotoba::type::display, nameSize), x, baseline, p.text) + nameSize * 0.4f;
     run(g, fonts, juce::String(juce::CharPointer_UTF8("\xe3\x83\x8a\xe3\x83\x9f")), sized(kotoba::type::kana, nameSize), x,
         baseline, p.text);

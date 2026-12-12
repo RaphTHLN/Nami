@@ -117,13 +117,24 @@ void FxCard::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> head
         }
     }
 
-    // One row of knobs, vertically centred (small knobs when there are more than six).
+    // Up to six knobs: one row, vertically centred. More (EQ, compressor): two rows of small knobs, so
+    // every column stays wide enough for its value ("1.00 kHz", "-18.0 dB") without truncation.
     const size_t n = knobs.size();
+    const size_t rows = n > 6 ? 2 : 1;
+    const size_t cols = (n + rows - 1) / rows;
     const float knobH = static_cast<float>(knobs[0].knob->getIdealHeight());
-    const float w = b.getWidth() / static_cast<float>(std::max<size_t>(n, 4));
-    auto row = b.withSizeKeepingCentre(w * static_cast<float>(n), std::min(b.getHeight(), knobH));
-    for (auto& k : knobs)
-        k.knob->setBounds(row.removeFromLeft(w).toNearestInt());
+    const float w = b.getWidth() / static_cast<float>(std::max<size_t>(cols, 4));
+    // Two rows borrow most of the vertical padding so the knobs keep a usable diameter.
+    const auto area = rows > 1 ? b.expanded(0.0f, Module::kPad - 4.0f) : b;
+    const float rowH = std::min(area.getHeight() / static_cast<float>(rows), knobH);
+    auto grid = area.withSizeKeepingCentre(area.getWidth(), rowH * static_cast<float>(rows));
+    for (size_t r = 0; r < rows; ++r)
+    {
+        const size_t first = r * cols, count = std::min(cols, n - first);
+        auto row = grid.removeFromTop(rowH).withSizeKeepingCentre(w * static_cast<float>(count), rowH);
+        for (size_t i = first; i < first + count; ++i)
+            knobs[i].knob->setBounds(row.removeFromLeft(w).toNearestInt());
+    }
 }
 
 void FxCard::paintDecorations(juce::Graphics& g)
