@@ -5,7 +5,8 @@
 
 namespace nami::ui
 {
-/** One effect: power, title, its selectors / toggles in the header, knobs below. */
+/** One effect: number (position in the chain), title, its selectors / toggles and
+    power switch in the header, knobs below. Dimmed while switched off. */
 class FxCard final : public Module
 {
 public:
@@ -15,16 +16,17 @@ public:
 
 private:
     void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) override;
+    void paintDecorations(juce::Graphics&) override;
 
     const dsp::fx::FxType type;
     std::vector<BoundKnob> knobs;
     std::vector<std::unique_ptr<ChoiceSelector>> selectors;
     std::vector<BoundToggle> toggles;
-    bool lastOn = true;
+    juce::Rectangle<float> syncGroup; ///< Delay: tempo-sync column
 };
 
-/** The processing order: one pill per effect, drag to reorder, double-click to
-    switch an effect on / off. */
+/** The processing order: one framed cell per effect (green square when on),
+    drag to reorder, double-click to switch an effect on / off. */
 class FxOrderStrip final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -66,6 +68,8 @@ private:
 class FxPanel final : public juce::Component
 {
 public:
+    static constexpr int kChainHeight = 100;
+
     explicit FxPanel(NamiProcessor&);
     void refresh();
     void resized() override;

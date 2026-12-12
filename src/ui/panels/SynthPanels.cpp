@@ -4,122 +4,119 @@ namespace nami::ui
 {
 using S = Knob::Size;
 
-// ====================================================================================
-TabStrip::TabStrip(const juce::StringArray& names, const juce::String& accessibleTitle)
+namespace
 {
-    static int nextGroup = 9000;
-    const int group = ++nextGroup;
-    for (int i = 0; i < names.size(); ++i)
-    {
-        auto b = std::make_unique<juce::TextButton>(names[i]);
-        b->setClickingTogglesState(true);
-        b->setRadioGroupId(group);
-        b->setTitle(accessibleTitle + " " + names[i]);
-        b->onClick = [this, i] {
-            if (buttons[static_cast<size_t>(i)]->getToggleState() && selected != i)
-            {
-                selected = i;
-                if (onChange)
-                    onChange(i);
-            }
-        };
-        addAndMakeVisible(*b);
-        buttons.push_back(std::move(b));
-    }
-    buttons.front()->setToggleState(true, juce::dontSendNotification);
-    setTitle(accessibleTitle);
-    setFocusContainerType(FocusContainerType::focusContainer);
-}
+constexpr float kControlH = static_cast<float>(kotoba::size::controlHeightCompact);
+constexpr float kCaptionH = 14.0f;
+} // namespace
 
-void TabStrip::setSelected(int index, juce::NotificationType n)
+// ====================================================================================
+TabStrip::TabStrip(const juce::StringArray& names, const juce::String& accessibleTitle, bool proportionalWidths)
+    : kotoba::Segmented(names), proportional(proportionalWidths)
 {
-    index = std::clamp(index, 0, static_cast<int>(buttons.size()) - 1);
-    buttons[static_cast<size_t>(index)]->setToggleState(true, juce::dontSendNotification);
-    const bool changed = index != selected;
-    selected = index;
-    if (changed && n != juce::dontSendNotification && onChange)
-        onChange(index);
+    for (int i = 0; i < getNumChildComponents(); ++i)
+        getChildComponent(i)->setTitle(accessibleTitle + " " + names[i]);
+    juce::Component::setTitle(accessibleTitle);
+    setFocusContainerType(FocusContainerType::focusContainer);
 }
 
 void TabStrip::resized()
 {
-    auto b = getLocalBounds().toFloat();
-    const float w = b.getWidth() / static_cast<float>(buttons.size());
-    for (auto& btn : buttons)
-        btn->setBounds(b.removeFromLeft(w).toNearestInt());
+    if (!proportional)
+    {
+        kotoba::Segmented::resized();
+        return;
+    }
+    // Segments sized to their text, the spare width shared equally; 1 px hairline between two.
+    auto area = getLocalBounds().reduced(1);
+    const int n = getNumChildComponents();
+    if (n == 0)
+        return;
+    std::vector<float> widths;
+    float total = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        auto* b = dynamic_cast<juce::TextButton*>(getChildComponent(i));
+        const auto text = b != nullptr ? b->getButtonText() : juce::String();
+        const auto w = theme::textWidth(*this, text, theme::isValueText(text) ? kotoba::type::value : kotoba::type::button)
+                       + 2.0f * kotoba::space::md;
+        widths.push_back(w);
+        total += w;
+    }
+    const float spare = std::max(0.0f, static_cast<float>(area.getWidth() - (n - 1)) - total) / static_cast<float>(n);
+    float x = static_cast<float>(area.getX());
+    for (int i = 0; i < n; ++i)
+    {
+        const float right = i == n - 1 ? static_cast<float>(area.getRight()) : x + widths[static_cast<size_t>(i)] + spare;
+        getChildComponent(i)->setBounds(juce::roundToInt(x), area.getY(), juce::roundToInt(right) - juce::roundToInt(x),
+                                        area.getHeight());
+        x = static_cast<float>(juce::roundToInt(right) + 1);
+    }
 }
 
 // ====================================================================================
-SubNoisePanel::SubNoisePanel(NamiProcessor& p)
-    : Module(p), subShape(p.getState(), P::SubShape), subOctave(p.getState(), P::SubOctave, false, "Oct"),
-      noiseType(p.getState(), P::NoiseType)
+SubPanel::SubPanel(NamiProcessor& p)
+    : Module(p, "Sub", "03"), shape(p.getState(), P::SubShape), octave(p.getState(), P::SubOctave, false, "Oct")
 {
-    setTitle("Sub and noise");
-    subOn = makePower(state, P::SubOn);
-    noiseOn = makePower(state, P::NoiseOn);
-    subToFilter = makeToggle(state, P::SubToFilter, juce::CharPointer_UTF8("\xe2\x86\x92 Filter"));
-    noiseToFilter = makeToggle(state, P::NoiseToFilter, juce::CharPointer_UTF8("\xe2\x86\x92 Filter"));
-    subLevel = makeKnob(state, P::SubLevel, "Level", S::Medium);
-    subPan = makeKnob(state, P::SubPan, "Pan", S::Medium);
-    noiseLevel = makeKnob(state, P::NoiseLevel, "Level", S::Medium);
-    noisePan = makeKnob(state, P::NoisePan, "Pan", S::Medium);
-    for (juce::Component* c : std::initializer_list<juce::Component*> {
-             subOn.button.get(), noiseOn.button.get(), subToFilter.button.get(), noiseToFilter.button.get(), &subShape,
-             &subOctave, &noiseType, subLevel.knob.get(), subPan.knob.get(), noiseLevel.knob.get(), noisePan.knob.get() })
+    setPowerParam(P::SubOn);
+    toFilter = makeToggle(state, P::SubToFilter, juce::CharPointer_UTF8("\xe2\x86\x92 Filter"));
+    level = makeKnob(state, P::SubLevel, "Level", S::Small);
+    pan = makeKnob(state, P::SubPan, "Pan", S::Small);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { toFilter.button.get(), &shape, &octave,
+                                                                         level.knob.get(), pan.knob.get() })
         addAndMakeVisible(c);
 }
 
-void SubNoisePanel::refresh()
+void SubPanel::refresh()
 {
-    updateModRings(processor, { &subLevel, &subPan, &noiseLevel, &noisePan });
+    updateModRings(processor, { &level, &pan });
 }
 
-void SubNoisePanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float>)
+void SubPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float>)
 {
-    auto left = b.removeFromLeft((b.getWidth() - 18.0f) * 0.5f);
-    divider = b.removeFromLeft(18.0f);
-    auto right = b;
-
-    auto half = [](juce::Rectangle<float> area, BoundPower& pw, BoundToggle& toFilter, juce::Rectangle<float>& titleArea) {
-        auto header = area.removeFromTop(38.0f);
-        pw.button->setBounds(header.removeFromLeft(36.0f).withSizeKeepingCentre(36.0f, 36.0f).toNearestInt());
-        toFilter.button->setBounds(header.removeFromRight(88.0f).withSizeKeepingCentre(88.0f, 34.0f).toNearestInt());
-        titleArea = header.withTrimmedLeft(8.0f);
-        return area;
-    };
-    auto subBody = half(left, subOn, subToFilter, subTitle);
-    auto noiseBody = half(right, noiseOn, noiseToFilter, noiseTitle);
-
-    auto subSel = subBody.removeFromLeft(104.0f).withTrimmedTop(4.0f);
-    subShape.setBounds(subSel.removeFromTop(34.0f).toNearestInt());
-    subSel.removeFromTop(4.0f);
-    subOctave.setBounds(subSel.removeFromTop(34.0f).toNearestInt());
-    layoutRow(subBody, { &subLevel, &subPan });
-
-    auto noiseSel = noiseBody.removeFromLeft(104.0f).withTrimmedTop(4.0f);
-    noiseType.setBounds(noiseSel.removeFromTop(34.0f).toNearestInt());
-    layoutRow(noiseBody, { &noiseLevel, &noisePan });
-}
-
-void SubNoisePanel::paintDecorations(juce::Graphics& g)
-{
-    using namespace theme;
-    materials::drawText(g, "Sub", subTitle, juce::Justification::centredLeft, colour::textStrong, Face::Title, kTitleSize, false);
-    materials::drawText(g, "Noise", noiseTitle, juce::Justification::centredLeft, colour::textStrong, Face::Title,
-                        kTitleSize, false);
-    // Engraved divider.
-    const float x = divider.getCentreX();
-    g.setColour(colour::shadowDark.withAlpha(0.45f));
-    g.drawVerticalLine(juce::roundToInt(x), divider.getY() + 6.0f, divider.getBottom() - 6.0f);
-    g.setColour(colour::shadowLight);
-    g.drawVerticalLine(juce::roundToInt(x) + 1, divider.getY() + 6.0f, divider.getBottom() - 6.0f);
+    auto column = b.removeFromLeft(96.0f);
+    const float h = std::min(kControlH, (column.getHeight() - 8.0f) / 3.0f);
+    shape.setBounds(column.removeFromTop(h).toNearestInt());
+    column.removeFromTop(4.0f);
+    octave.setBounds(column.removeFromTop(h).toNearestInt());
+    toFilter.button->setBounds(column.removeFromBottom(h).toNearestInt());
+    b.removeFromLeft(4.0f);
+    layoutRow(b, { &level, &pan });
 }
 
 // ====================================================================================
-FilterPanel::FilterPanel(NamiProcessor& p) : Module(p, "Filter"), type(p.getState(), P::FilterType, true), response(p)
+NoisePanel::NoisePanel(NamiProcessor& p) : Module(p, "Noise", "04"), type(p.getState(), P::NoiseType)
+{
+    setPowerParam(P::NoiseOn);
+    toFilter = makeToggle(state, P::NoiseToFilter, juce::CharPointer_UTF8("\xe2\x86\x92 Filter"));
+    level = makeKnob(state, P::NoiseLevel, "Level", S::Small);
+    pan = makeKnob(state, P::NoisePan, "Pan", S::Small);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { toFilter.button.get(), &type, level.knob.get(),
+                                                                         pan.knob.get() })
+        addAndMakeVisible(c);
+}
+
+void NoisePanel::refresh()
+{
+    updateModRings(processor, { &level, &pan });
+}
+
+void NoisePanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float>)
+{
+    auto column = b.removeFromLeft(96.0f);
+    const float h = std::min(kControlH, (column.getHeight() - 8.0f) / 3.0f);
+    type.setBounds(column.removeFromTop(h).toNearestInt());
+    toFilter.button->setBounds(column.removeFromBottom(h).toNearestInt());
+    b.removeFromLeft(4.0f);
+    layoutRow(b, { &level, &pan });
+}
+
+// ====================================================================================
+FilterPanel::FilterPanel(NamiProcessor& p)
+    : Module(p, "Filter", "05"), type(p.getState(), P::FilterType, true), response(p)
 {
     setPowerParam(P::FilterOn);
-    cutoff = makeKnob(state, P::FilterCutoff, "Cutoff", S::Large);
+    cutoff = makeKnob(state, P::FilterCutoff, "Cutoff", S::Medium);
     resonance = makeKnob(state, P::FilterResonance, "Reso", S::Medium);
     drive = makeKnob(state, P::FilterDrive, "Drive", S::Medium);
     mix = makeKnob(state, P::FilterMix, "Mix", S::Medium);
@@ -138,17 +135,23 @@ void FilterPanel::refresh()
 
 void FilterPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> header)
 {
-    type.setBounds(header.removeFromRight(178.0f).withSizeKeepingCentre(178.0f, 34.0f).toNearestInt());
-    auto knobs = b.removeFromBottom(88.0f);
-    b.removeFromBottom(6.0f);
-    response.setBounds(b.withTrimmedTop(4.0f).toNearestInt());
-    cutoff.knob->setBounds(knobs.removeFromLeft(96.0f).toNearestInt());
-    layoutRow(knobs, { &resonance, &drive, &mix, &keyTrack });
+    type.setBounds(header.removeFromRight(160.0f).withSizeKeepingCentre(160.0f, kControlH).toNearestInt());
+    auto knobs = b.removeFromBottom(static_cast<float>(cutoff.knob->getIdealHeight()));
+    b.removeFromBottom(static_cast<float>(kotoba::space::sm));
+    dividerY = b.getBottom();
+    b.removeFromBottom(static_cast<float>(kotoba::space::md));
+    response.setBounds(b.toNearestInt());
+    layoutRow(knobs, { &cutoff, &resonance, &drive, &mix, &keyTrack });
+}
+
+void FilterPanel::paintDecorations(juce::Graphics& g)
+{
+    drawHorizontalDivider(g, dividerY);
 }
 
 // ====================================================================================
 EnvPanel::EnvPanel(NamiProcessor& p)
-    : Module(p, "Envelopes"), tabs({ "1", "2", "3", "4" }, "Envelope"), handle(ModSource::Env1), display(p, 0)
+    : Module(p, "Envelopes", "06"), tabs({ "1", "2", "3", "4" }, "Envelope"), handle(ModSource::Env1), display(p, 0)
 {
     for (int e = 0; e < kNumEnvelopes; ++e)
     {
@@ -189,32 +192,36 @@ void EnvPanel::refresh()
 
 void EnvPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> header)
 {
-    handle.setBounds(header.removeFromRight(38.0f).withSizeKeepingCentre(38.0f, 38.0f).toNearestInt());
-    header.removeFromRight(6.0f);
-    tabs.setBounds(header.removeFromRight(4 * 40.0f).withSizeKeepingCentre(160.0f, 36.0f).toNearestInt());
+    handle.setBounds(header.removeFromRight(kControlH).withSizeKeepingCentre(kControlH, kControlH).toNearestInt());
+    header.removeFromRight(static_cast<float>(kotoba::space::sm));
+    tabs.setBounds(header.removeFromRight(4 * 30.0f).withSizeKeepingCentre(120.0f, kControlH).toNearestInt());
 
-    auto knobs = b.removeFromBottom(84.0f);
-    b.removeFromBottom(18.0f);
-    display.setBounds(b.withTrimmedTop(4.0f).toNearestInt());
+    auto knobs = b.removeFromBottom(static_cast<float>(sets[0].attack.knob->getIdealHeight()));
+    b.removeFromBottom(static_cast<float>(kotoba::space::sm));
+    dividerY = b.getBottom();
+    b.removeFromBottom(static_cast<float>(kotoba::space::md));
+    display.setBounds(b.toNearestInt());
 
-    adsrGroup = knobs.removeFromLeft(knobs.getWidth() * 0.62f);
-    curveGroup = knobs.withTrimmedLeft(6.0f);
+    adsrGroup = knobs.removeFromLeft(knobs.getWidth() * 0.65f);
+    curveGroup = knobs.withTrimmedLeft(static_cast<float>(kotoba::space::sm));
+    const auto curveKnobs = curveGroup.withTrimmedTop(curveGroup.getHeight() - sets[0].attackCurve.knob->getIdealHeight());
     for (auto& s : sets)
     {
         layoutRow(adsrGroup, { &s.attack, &s.decay, &s.sustain, &s.release });
-        layoutRow(curveGroup, { &s.attackCurve, &s.decayCurve, &s.releaseCurve });
+        layoutRow(curveKnobs, { &s.attackCurve, &s.decayCurve, &s.releaseCurve });
     }
 }
 
 void EnvPanel::paintDecorations(juce::Graphics& g)
 {
-    drawCaption(g, adsrGroup, "Envelope");
-    drawCaption(g, curveGroup, "Curves");
+    drawHorizontalDivider(g, dividerY);
+    drawVerticalDivider(g, curveGroup.getX() - kotoba::space::sm * 0.5f, dividerY + 1.0f, static_cast<float>(getHeight() - 1));
+    theme::drawCaption(g, *this, curveGroup.withHeight(kCaptionH).withTrimmedLeft(4.0f), "Curves");
 }
 
 // ====================================================================================
 LfoPanel::LfoPanel(NamiProcessor& p)
-    : Module(p, "LFO"), tabs({ "1", "2", "3", "4" }, "LFO"), handle(ModSource::Lfo1), editor(p, 0)
+    : Module(p, "LFO", "07"), tabs({ "1", "2", "3", "4" }, "LFO"), handle(ModSource::Lfo1), editor(p, 0)
 {
     for (int l = 0; l < kNumLfos; ++l)
     {
@@ -269,43 +276,49 @@ void LfoPanel::refresh()
 
 void LfoPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> header)
 {
-    handle.setBounds(header.removeFromRight(38.0f).withSizeKeepingCentre(38.0f, 38.0f).toNearestInt());
-    header.removeFromRight(6.0f);
-    shapeButton.setBounds(header.removeFromRight(96.0f).withSizeKeepingCentre(96.0f, 36.0f).toNearestInt());
-    header.removeFromRight(6.0f);
-    tabs.setBounds(header.removeFromRight(160.0f).withSizeKeepingCentre(160.0f, 36.0f).toNearestInt());
+    handle.setBounds(header.removeFromRight(kControlH).withSizeKeepingCentre(kControlH, kControlH).toNearestInt());
+    header.removeFromRight(static_cast<float>(kotoba::space::sm));
+    shapeButton.setBounds(header.removeFromRight(76.0f).withSizeKeepingCentre(76.0f, kControlH).toNearestInt());
+    header.removeFromRight(static_cast<float>(kotoba::space::sm));
+    tabs.setBounds(header.removeFromRight(120.0f).withSizeKeepingCentre(120.0f, kControlH).toNearestInt());
 
-    auto row = b.removeFromBottom(84.0f);
-    b.removeFromBottom(10.0f);
-    editor.setBounds(b.withTrimmedTop(4.0f).toNearestInt());
+    auto row = b.removeFromBottom(static_cast<float>(sets[0].rate.knob->getIdealHeight()));
+    b.removeFromBottom(static_cast<float>(kotoba::space::sm));
+    dividerY = b.getBottom();
+    b.removeFromBottom(static_cast<float>(kotoba::space::md));
+    editor.setBounds(b.toNearestInt());
 
-    const float gap = (row.getWidth() - (72.0f * 2.0f + 132.0f + 150.0f)) / 3.0f;
-    auto rateArea = row.removeFromLeft(72.0f);
-    auto phaseArea = row.removeFromLeft(72.0f);
-    row.removeFromLeft(gap);
-    timingGroup = row.removeFromLeft(132.0f).withTrimmedTop(14.0f);
-    row.removeFromLeft(gap);
-    modeGroup = row.removeFromLeft(150.0f).withTrimmedTop(14.0f);
+    auto rateArea = row.removeFromLeft(76.0f);
+    auto phaseArea = row.removeFromLeft(76.0f);
+    row.removeFromLeft(static_cast<float>(kotoba::space::lg));
+    const float groupW = (row.getWidth() - kotoba::space::lg) * 0.5f;
+    timingGroup = row.removeFromLeft(groupW);
+    row.removeFromLeft(static_cast<float>(kotoba::space::lg));
+    modeGroup = row;
     for (auto& s : sets)
     {
         s.rate.knob->setBounds(rateArea.toNearestInt());
         s.phase.knob->setBounds(phaseArea.toNearestInt());
-        auto t = timingGroup;
-        s.sync.button->setBounds(t.removeFromTop(34.0f).toNearestInt());
-        t.removeFromTop(2.0f);
-        s.division->setBounds(t.removeFromTop(34.0f).toNearestInt());
-        s.mode->setBounds(modeGroup.withHeight(34.0f).toNearestInt());
+        auto t = timingGroup.withTrimmedTop(kCaptionH + 4.0f);
+        s.sync.button->setBounds(t.removeFromTop(kControlH).toNearestInt());
+        t.removeFromTop(4.0f);
+        s.division->setBounds(t.removeFromTop(kControlH).toNearestInt());
+        s.mode->setBounds(modeGroup.withTrimmedTop(kCaptionH + 4.0f).withHeight(kControlH).toNearestInt());
     }
 }
 
 void LfoPanel::paintDecorations(juce::Graphics& g)
 {
-    drawCaption(g, timingGroup, "Tempo sync");
-    drawCaption(g, modeGroup, "Retrigger");
+    drawHorizontalDivider(g, dividerY);
+    const float bottom = static_cast<float>(getHeight() - 1);
+    drawVerticalDivider(g, timingGroup.getX() - kotoba::space::lg * 0.5f, dividerY + 1.0f, bottom);
+    drawVerticalDivider(g, modeGroup.getX() - kotoba::space::lg * 0.5f, dividerY + 1.0f, bottom);
+    theme::drawCaption(g, *this, timingGroup.withHeight(kCaptionH), "Tempo sync");
+    theme::drawCaption(g, *this, modeGroup.withHeight(kCaptionH), "Retrigger");
 }
 
 // ====================================================================================
-MacroPanel::MacroPanel(NamiProcessor& p) : Module(p, "Macros")
+MacroPanel::MacroPanel(NamiProcessor& p) : Module(p, "Macros", "08")
 {
     for (int m = 0; m < kNumMacros; ++m)
     {
@@ -320,14 +333,22 @@ void MacroPanel::refresh() {}
 
 void MacroPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float>)
 {
-    const float cw = b.getWidth() * 0.5f, ch = b.getHeight() * 0.5f;
-    for (int m = 0; m < kNumMacros; ++m)
+    hint = b.removeFromBottom(kCaptionH);
+    const float knobH = static_cast<float>(knobs[0].knob->getIdealHeight());
+    const float blockH = knobH + kotoba::space::sm + kControlH;
+    auto row = b.withSizeKeepingCentre(b.getWidth(), blockH);
+    const float w = row.getWidth() / static_cast<float>(kNumMacros);
+    for (size_t m = 0; m < static_cast<size_t>(kNumMacros); ++m)
     {
-        const auto cell = juce::Rectangle<float>(b.getX() + cw * static_cast<float>(m % 2),
-                                                 b.getY() + ch * static_cast<float>(m / 2), cw, ch);
-        knobs[static_cast<size_t>(m)].knob->setBounds(cell.reduced(14.0f, 0.0f).toNearestInt());
-        handles[static_cast<size_t>(m)].setBounds(
-            juce::Rectangle<float>(cell.getRight() - 40.0f, cell.getY() + 2.0f, 34.0f, 34.0f).toNearestInt());
+        auto cell = row.removeFromLeft(w);
+        knobs[m].knob->setBounds(cell.removeFromTop(knobH).toNearestInt());
+        handles[m].setBounds(cell.removeFromBottom(kControlH).withSizeKeepingCentre(kControlH, kControlH).toNearestInt());
     }
+}
+
+void MacroPanel::paintDecorations(juce::Graphics& g)
+{
+    theme::drawText(g, *this, "Drag a handle onto a knob to modulate it", hint, juce::Justification::centred,
+                    kotoba::paletteFor(*this).textMuted, kotoba::type::caption);
 }
 } // namespace nami::ui

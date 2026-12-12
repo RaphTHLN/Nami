@@ -16,6 +16,17 @@ option(NAMI_BUILD_BENCHMARKS "Build the CPU benchmark executable" ON)
 
 include(cmake/Dependencies.cmake)
 
+# Kotoba Audio design system (JUCE module kotoba_ui + embedded fonts), shared by every
+# Kotoba Audio plug-in. A sibling checkout is used when present, else it is fetched.
+set(KOTOBA_DESIGN_SYSTEM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../DesignSystem" CACHE PATH "Kotoba Audio design system")
+if(NOT EXISTS "${KOTOBA_DESIGN_SYSTEM_DIR}/juce/KotobaUI.cmake")
+    include(FetchContent)
+    FetchContent_Declare(KotobaDesignSystem GIT_REPOSITORY https://github.com/kotoba-audio/DesignSystem.git GIT_TAG main GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(KotobaDesignSystem)
+    set(KOTOBA_DESIGN_SYSTEM_DIR "${kotobadesignsystem_SOURCE_DIR}")
+endif()
+include("${KOTOBA_DESIGN_SYSTEM_DIR}/juce/KotobaUI.cmake")
+
 # ---------------------------------------------------------------------------
 # NamiCore: every DSP / state / UI source, shared by the plugin and the tests.
 # INTERFACE library => sources are compiled into each consumer, which keeps
@@ -49,11 +60,10 @@ target_link_libraries(NamiCore INTERFACE
     juce::juce_opengl
     juce::juce_recommended_config_flags)
 
-# Embedded resources (factory presets, fonts...). Built from resources/.
+# Embedded resources (factory presets). Built from resources/. The fonts come from
+# the design system (KotobaFontData, linked by kotoba_ui_add_to).
 file(GLOB_RECURSE NAMI_RESOURCE_FILES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json
-    ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/*.ttf
-    ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/*.otf)
+    ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json)
 list(APPEND NAMI_RESOURCE_FILES ${CMAKE_CURRENT_SOURCE_DIR}/resources/README.md)
 juce_add_binary_data(NamiResources NAMESPACE NamiData SOURCES ${NAMI_RESOURCE_FILES})
 set_target_properties(NamiResources PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -97,6 +107,7 @@ target_link_libraries(Nami PRIVATE
     juce::juce_recommended_warning_flags
     juce::juce_recommended_lto_flags
     NamiWarningOverrides)
+kotoba_ui_add_to(Nami)
 
 # ---------------------------------------------------------------------------
 # Tests & benchmarks

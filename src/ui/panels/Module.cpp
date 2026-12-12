@@ -2,23 +2,30 @@
 
 namespace nami::ui
 {
-Module::Module(NamiProcessor& p, juce::String t) : processor(p), state(p.getState()), title(std::move(t))
+Module::Module(NamiProcessor& p, juce::String t, juce::String n)
+    : kotoba::Panel(t, n), processor(p), state(p.getState()), title(std::move(t)), number(std::move(n))
 {
-    addAndMakeVisible(background);
-    background.toBack();
-    setTitle(title);
+    if (title.isEmpty())
+        setHeaderHeight(0);
+    juce::Component::setTitle(title);
     setFocusContainerType(FocusContainerType::focusContainer);
 }
 
 Module::~Module() = default;
 
-juce::Rectangle<float> Module::getCardBounds() const
+void Module::setModuleNumber(const juce::String& n)
 {
-    return getLocalBounds().toFloat().reduced(static_cast<float>(kMargin));
+    if (n != number)
+    {
+        number = n;
+        setNumber(n);
+        resized();
+    }
 }
 
 void Module::setPowerParam(P onParam)
 {
+    powerParam = onParam;
     power = std::make_unique<juce::ToggleButton>();
     power->setTitle(paramSpec(onParam).name);
     power->setTooltip(paramSpec(onParam).name);
@@ -27,60 +34,54 @@ void Module::setPowerParam(P onParam)
     addAndMakeVisible(*power);
 }
 
-void Module::repaintCard()
+void Module::update()
 {
-    background.repaint();
+    if (powerParam != P::Count)
+        setDimmed(processor.paramValue(powerParam) < 0.5f);
+    refresh();
 }
 
 void Module::resized()
 {
-    background.setBounds(getLocalBounds());
-    auto content = getCardBounds().reduced(kPad, 0.0f);
+    // kotoba::Panel::setHeaderHeight() calls resized() itself, also from our constructor,
+    // before the subclass exists: nothing to lay out until the module has a size.
+    if (getLocalBounds().isEmpty())
+        return;
     juce::Rectangle<float> header;
     if (title.isNotEmpty())
     {
-        header = content.removeFromTop(kHeader + 6.0f).withTrimmedTop(6.0f);
+        header = getHeaderArea().toFloat().reduced(static_cast<float>(kotoba::space::lg), 0.0f);
+        float titleWidth = theme::textWidth(*this, title, kotoba::type::heading);
+        if (number.isNotEmpty())
+            titleWidth += theme::textWidth(*this, number, kotoba::type::valueSm) + kotoba::space::sm;
+        header.removeFromLeft(titleWidth + kotoba::space::lg);
         if (power != nullptr)
-            power->setBounds(header.removeFromLeft(36.0f).withSizeKeepingCentre(36.0f, 36.0f).toNearestInt());
-        const auto f = theme::font(theme::Face::Title, theme::kTitleSize);
-        header.removeFromLeft(juce::GlyphArrangement::getStringWidth(f, title) + (power != nullptr ? 8.0f : 4.0f) + 10.0f);
+        {
+            power->setBounds(header.removeFromRight(38.0f).withSizeKeepingCentre(38.0f, 24.0f).toNearestInt());
+            header.removeFromRight(static_cast<float>(kotoba::space::sm));
+        }
     }
-    else
-    {
-        content.removeFromTop(kPad);
-    }
-    content.removeFromBottom(kPad);
+    const auto content = getContentArea().toFloat().reduced(kPad);
     layoutContent(content, header);
 }
 
-void Module::paintBackground(juce::Graphics& g)
+void Module::paint(juce::Graphics& g)
 {
-    using namespace theme;
-    const auto card = getCardBounds();
-    juce::Path cardPath;
-    cardPath.addRoundedRectangle(card, kCardRadius);
-    materials::raised(g, cardPath, kElevationCard);
-
-    if (title.isNotEmpty())
-    {
-        auto header = card.reduced(kPad, 0.0f).withHeight(kHeader + 6.0f).withTrimmedTop(6.0f);
-        if (power != nullptr)
-            header.removeFromLeft(44.0f);
-        else
-            header.removeFromLeft(4.0f);
-        materials::drawText(g, title, header, juce::Justification::centredLeft, colour::textStrong, Face::Title,
-                            kTitleSize, false);
-    }
+    kotoba::Panel::paint(g);
     paintDecorations(g);
 }
 
-void Module::drawCaption(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& text)
+void Module::drawVerticalDivider(juce::Graphics& g, float x, float top, float bottom) const
 {
-    using namespace theme;
-    const auto cap = area.withHeight(14.0f).translated(0.0f, -14.0f);
-    g.setGradientFill(materials::accentGradient(cap));
-    g.fillRoundedRectangle(cap.getX() + 2.0f, cap.getCentreY() - 1.5f, 6.0f, 3.0f, 1.5f);
-    materials::drawText(g, text, cap.withTrimmedLeft(12.0f), juce::Justification::centredLeft, colour::textDim);
+    g.setColour(kotoba::paletteFor(*this).line);
+    g.fillRect(juce::Rectangle<float>(std::round(x), top, 1.0f, bottom - top));
+}
+
+void Module::drawHorizontalDivider(juce::Graphics& g, float y) const
+{
+    const auto content = getContentArea();
+    g.setColour(kotoba::paletteFor(*this).line);
+    g.fillRect(content.getX(), juce::roundToInt(y), content.getWidth(), 1);
 }
 
 void Module::layoutRow(juce::Rectangle<float> area, std::initializer_list<BoundKnob*> knobs)

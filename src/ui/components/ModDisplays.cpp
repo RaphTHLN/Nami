@@ -1,57 +1,28 @@
 #include "ui/components/ModDisplays.h"
+#include "ui/components/Controls.h"
 
 #include <complex>
 
 namespace nami::ui
 {
-using namespace theme;
 
-void drawDisplayWell(juce::Graphics& g, juce::Rectangle<float> area, int columns, int rows)
+void drawDisplay(juce::Graphics& g, const juce::Component& c, juce::Rectangle<float> area, int columns, int rows)
 {
-    materials::drawCached(g, area, "displayWell|" + juce::String(columns) + "x" + juce::String(rows),
-                          [columns, rows](juce::Graphics& ig, juce::Rectangle<float> local) {
-                              juce::Path well;
-                              well.addRoundedRectangle(local, kWellRadius);
-                              materials::inset(ig, well, 5.0f);
-                              const auto inner = displayInner(local);
-                              ig.setColour(colour::shadowDark.withAlpha(0.35f));
-                              for (int c = 0; c <= columns; ++c)
-                                  for (int r = 0; r <= rows; ++r)
-                                      ig.fillEllipse(juce::Rectangle<float>(2.0f, 2.0f).withCentre(
-                                          { inner.getX() + inner.getWidth() * static_cast<float>(c) / static_cast<float>(columns),
-                                            inner.getY() + inner.getHeight() * static_cast<float>(r) / static_cast<float>(rows) }));
-                          });
+    const auto& p = kotoba::paletteFor(c);
+    const auto inner = kotoba::display::paintBackground(g, area, p);
+    const auto plot = displayInner(area);
+    std::vector<kotoba::display::GridLine> vertical, horizontal;
+    for (int i = 1; i < columns; ++i)
+        vertical.push_back({ (plot.getX() + plot.getWidth() * static_cast<float>(i) / static_cast<float>(columns) - inner.getX())
+                             / inner.getWidth(), {}, false });
+    for (int i = 0; i <= rows; ++i)
+        horizontal.push_back({ (plot.getY() + plot.getHeight() * static_cast<float>(i) / static_cast<float>(rows) - inner.getY())
+                               / inner.getHeight(), {}, i == rows });
+    kotoba::display::paintGrid(g, inner, vertical, horizontal, p, kotoba::fontFor(c, kotoba::type::valueSm));
 }
 
 namespace
 {
-/** Fills under `curve` (closed down to `baseline`) and strokes it with a glow. */
-void drawTrace(juce::Graphics& g, const juce::Path& curve, juce::Rectangle<float> area, float baseline, float alpha = 1.0f)
-{
-    juce::Path fill(curve);
-    fill.lineTo(curve.getCurrentPosition().x, baseline);
-    fill.lineTo(curve.getBounds().getX(), baseline);
-    fill.closeSubPath();
-    juce::ColourGradient grad(colour::accent2.withAlpha(0.22f * alpha), area.getX(), area.getY(),
-                              colour::accent.withAlpha(0.02f), area.getX(), area.getBottom(), false);
-    g.setGradientFill(grad);
-    g.fillPath(fill);
-    materials::strokeWithGlow(g, curve, colour::accent.withAlpha(alpha), 0.0f, 9.0f, 0.3f * alpha);
-    g.setGradientFill(materials::accentGradient(area));
-    g.setOpacity(alpha);
-    g.strokePath(curve, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setOpacity(1.0f);
-}
-
-void drawNode(juce::Graphics& g, juce::Point<float> p, bool active)
-{
-    const float r = active ? 6.0f : 4.5f;
-    g.setColour(colour::shadowLight);
-    g.fillEllipse(juce::Rectangle<float>(r * 2.0f + 3.0f, r * 2.0f + 3.0f).withCentre(p));
-    g.setColour(active ? colour::accent2 : colour::accent);
-    g.fillEllipse(juce::Rectangle<float>(r * 2.0f, r * 2.0f).withCentre(p));
-}
-
 void setNormalised(juce::RangedAudioParameter* p, float v01)
 {
     p->setValueNotifyingHost(std::clamp(v01, 0.0f, 1.0f));
@@ -144,57 +115,59 @@ float FilterResponse::freqForX(float x, juce::Rectangle<float> r) const
 
 void FilterResponse::paint(juce::Graphics& g)
 {
+    namespace kd = kotoba::display;
+    const auto& p = kotoba::paletteFor(*this);
     const auto area = getLocalBounds().toFloat();
-    drawDisplayWell(g, area, 9, 4);
+    kd::paintBackground(g, area, p);
     const auto r = displayInner(area);
 
-    // Decade lines + labels.
-    for (float f : { 100.0f, 1000.0f, 10000.0f })
-    {
-        const float x = xForFreq(f, r);
-        g.setColour(colour::shadowDark.withAlpha(0.3f));
-        g.drawVerticalLine(juce::roundToInt(x), r.getY(), r.getBottom());
-        materials::drawText(g, f >= 1000.0f ? juce::String(juce::roundToInt(f / 1000.0f)) + "k" : juce::String(juce::roundToInt(f)),
-                            juce::Rectangle<float>(x + 3.0f, r.getBottom() - 12.0f, 30.0f, 12.0f),
-                            juce::Justification::centredLeft, colour::textDim, Face::Mono, 9.0f, false);
-    }
-
-    // dB scale: +18 (top) .. -42 (bottom); 0 dB line.
+    // Log frequency axis (20 Hz .. 20 kHz) and dB scale +18 (top) .. -42 (bottom).
     auto yForDb = [&](float db) { return juce::jmap(std::clamp(db, -42.0f, 18.0f), 18.0f, -42.0f, r.getY(), r.getBottom()); };
-    g.setColour(colour::shadowDark.withAlpha(0.3f));
-    g.drawHorizontalLine(juce::roundToInt(yForDb(0.0f)), r.getX(), r.getRight());
+    const auto minus = juce::String(juce::CharPointer_UTF8("\xe2\x88\x92"));
+    std::vector<kd::GridLine> dbLines;
+    for (int db : { 12, 0, -12, -24, -36 })
+        dbLines.push_back({ (18.0f - static_cast<float>(db)) / 60.0f,
+                            db == 0 || db == -24 ? (db < 0 ? minus + juce::String(-db) : juce::String(db)) : juce::String(),
+                            db == 0 });
+    kd::paintGrid(g, r, kd::frequencyGrid(20.0f, 20000.0f), dbLines, p, kotoba::fontFor(*this, kotoba::type::valueSm));
 
     const float fc = liveCutoff > 0.0f ? liveCutoff : cutoff;
     auto curveFor = [&](float cut) {
-        juce::Path p;
+        juce::Path path;
         const int n = std::max(32, juce::roundToInt(r.getWidth() / 2.0f));
         for (int i = 0; i <= n; ++i)
         {
             const float x = r.getX() + r.getWidth() * static_cast<float>(i) / static_cast<float>(n);
             const float db = juce::Decibels::gainToDecibels(magnitude(type, freqForX(x, r), cut, resonance, mix), -60.0f);
             const float y = yForDb(db);
-            i == 0 ? p.startNewSubPath(x, y) : p.lineTo(x, y);
+            i == 0 ? path.startNewSubPath(x, y) : path.lineTo(x, y);
         }
-        return p;
+        return path;
     };
 
-    const float alpha = enabled ? 1.0f : 0.35f;
-    if (liveCutoff > 0.0f && std::abs(liveCutoff - cutoff) > 1.0f)
     {
-        g.setColour(colour::traceGhost.withAlpha(0.7f * alpha));
-        g.strokePath(curveFor(cutoff), juce::PathStrokeType(1.2f));
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(r.expanded(1.0f).toNearestInt());
+        if (!enabled)
+            g.setOpacity(0.4f);
+        if (liveCutoff > 0.0f && std::abs(liveCutoff - cutoff) > 1.0f) // un-modulated cutoff
+            kd::paintCurve(g, curveFor(cutoff), p, std::nanf(""), true);
+        kd::paintCurve(g, curveFor(fc), p, r.getBottom());
     }
-    drawTrace(g, curveFor(fc), r, r.getBottom(), alpha);
 
     const float cx = xForFreq(std::clamp(fc, 20.0f, 20000.0f), r);
     const float cy = yForDb(juce::Decibels::gainToDecibels(magnitude(type, fc, fc, resonance, mix), -60.0f));
-    drawNode(g, { cx, cy }, isMouseOverOrDragging());
+    kd::paintHandle(g, { cx, cy }, p, isMouseOverOrDragging());
 
-    const auto label = (fc >= 1000.0f ? juce::String(fc / 1000.0f, 2) + " kHz" : juce::String(juce::roundToInt(fc)) + " Hz");
-    materials::drawText(g, label, r.withHeight(14.0f), juce::Justification::centredRight, colour::accent, Face::Mono,
-                        10.0f, false);
+    const auto label = formatParamValue(P::FilterCutoff, fc);
+    // Top left: the dB labels of the grid sit at the right edge.
+    auto top = area.reduced(10.0f, 6.0f).withHeight(14.0f);
+    const auto labelW = theme::textWidth(*this, label, kotoba::type::valueSm) + 4.0f;
+    theme::drawText(g, *this, label, top.removeFromLeft(labelW), juce::Justification::centredLeft, p.text,
+                    kotoba::type::valueSm);
     if (!enabled)
-        materials::drawText(g, "Bypassed", r.withHeight(14.0f), juce::Justification::centredLeft, colour::textDim);
+        theme::drawText(g, *this, "Bypassed", top.withTrimmedLeft(8.0f), juce::Justification::centredLeft, p.textMuted,
+                        kotoba::type::caption);
 }
 
 void FilterResponse::mouseDown(const juce::MouseEvent& e)
@@ -325,7 +298,8 @@ void EnvelopeDisplay::drawCurve(juce::Graphics& g, const Geometry& geo) const
     segment(curve, geo.peak, geo.decayEnd, value(EnvField::DecayCurve));
     curve.lineTo(geo.sustainEnd);
     segment(curve, geo.sustainEnd, geo.releaseEnd, value(EnvField::ReleaseCurve));
-    drawTrace(g, curve, geo.area, geo.area.getBottom());
+    const auto& p = kotoba::paletteFor(*this);
+    kotoba::display::paintCurve(g, curve, p, geo.area.getBottom());
 
     // Sustain hold marker.
     const float dash[] = { 3.0f, 3.0f };
@@ -334,7 +308,7 @@ void EnvelopeDisplay::drawCurve(juce::Graphics& g, const Geometry& geo) const
     hold.lineTo(geo.sustainEnd.x, geo.area.getBottom());
     juce::Path dashed;
     juce::PathStrokeType(1.0f).createDashedStroke(dashed, hold, dash, 2);
-    g.setColour(colour::textDim.withAlpha(0.5f));
+    g.setColour(p.textMuted);
     g.fillPath(dashed);
 
 }
@@ -356,33 +330,27 @@ int EnvelopeDisplay::hitNode(juce::Point<float> p) const
 
 void EnvelopeDisplay::paint(juce::Graphics& g)
 {
+    const auto& p = kotoba::paletteFor(*this);
     const auto bounds = getLocalBounds().toFloat();
     const auto geo = geometry();
-    juce::String key("envTrace");
-    for (float v : values)
-        key << "|" << juce::String(v, 4);
-    materials::drawCached(g, bounds, key, [this, geo, bounds](juce::Graphics& ig, juce::Rectangle<float>) {
-        ig.addTransform(juce::AffineTransform::translation(-bounds.getX(), -bounds.getY()));
-        drawDisplayWell(ig, bounds, 8, 4);
-        drawCurve(ig, geo);
-    });
+    drawDisplay(g, *this, bounds, 8, 4);
+    drawCurve(g, geo);
 
     const juce::Point<float> nodes[] = { geo.peak, geo.decayEnd, geo.releaseEnd };
     for (int i = 0; i < 3; ++i)
-        drawNode(g, nodes[i], i == hoverNode || i == dragNode);
+        kotoba::display::paintHandle(g, nodes[i], p, i == hoverNode || i == dragNode);
 
-    // Live level meter (right edge).
+    // Live level meter (right edge): grey track, ink level.
     const auto inner = displayInner(bounds);
-    auto meter = inner.withTrimmedLeft(inner.getWidth() - 6.0f);
-    g.setColour(colour::shadowDark.withAlpha(0.25f));
-    g.fillRoundedRectangle(meter, 3.0f);
-    const auto lit = meter.withTrimmedTop(meter.getHeight() * (1.0f - std::clamp(liveLevel, 0.0f, 1.0f)));
-    g.setColour(modSourceColour(ModSource::Env1));
-    g.fillRoundedRectangle(lit, 3.0f);
+    auto meter = inner.withTrimmedLeft(inner.getWidth() - 4.0f);
+    g.setColour(p.lineSubtle);
+    g.fillRect(meter);
+    g.setColour(p.value);
+    g.fillRect(meter.withTrimmedTop(meter.getHeight() * (1.0f - std::clamp(liveLevel, 0.0f, 1.0f))));
 
     if (env == 0)
-        materials::drawText(g, "Amp", inner.withHeight(14.0f).withTrimmedRight(14.0f), juce::Justification::centredRight,
-                            colour::textDim);
+        theme::drawText(g, *this, "Amp", inner.withHeight(14.0f).withTrimmedRight(12.0f), juce::Justification::centredRight,
+                        p.textMuted, kotoba::type::caption);
 }
 
 void EnvelopeDisplay::mouseMove(const juce::MouseEvent& e)
@@ -547,26 +515,19 @@ void LfoEditor::commit()
 
 void LfoEditor::paint(juce::Graphics& g)
 {
+    const auto& p = kotoba::paletteFor(*this);
     const auto r = plotArea();
-    // Well + glowing trace: cached per shape (the playhead repaints at 60 Hz).
-    materials::drawCached(g, getLocalBounds().toFloat(), "lfoTrace|" + juce::String(shape.toString().hashCode64()),
-                          [this](juce::Graphics& ig, juce::Rectangle<float> local) {
-                              drawDisplayWell(ig, local, kGridX, kGridY);
-                              const auto lr = displayInner(local);
-                              juce::Path curve;
-                              const int n = std::max(64, juce::roundToInt(lr.getWidth()));
-                              for (int i = 0; i <= n; ++i)
-                              {
-                                  const float x = static_cast<float>(i) / static_cast<float>(n);
-                                  const juce::Point<float> p { lr.getX() + lr.getWidth() * x,
-                                                               lr.getBottom() - lr.getHeight() * evaluate(shape, x) };
-                                  i == 0 ? curve.startNewSubPath(p) : curve.lineTo(p);
-                              }
-                              drawTrace(ig, curve, lr, lr.getBottom());
-                          });
+    drawDisplay(g, *this, getLocalBounds().toFloat(), kGridX, kGridY);
 
-    for (size_t i = 0; i < shape.points.size(); ++i)
-        drawNode(g, toScreen(shape.points[i]), static_cast<int>(i) == hoverPoint || static_cast<int>(i) == dragPoint);
+    juce::Path curve;
+    const int n = std::max(64, juce::roundToInt(r.getWidth()));
+    for (int i = 0; i <= n; ++i)
+    {
+        const float x = static_cast<float>(i) / static_cast<float>(n);
+        const juce::Point<float> pt { r.getX() + r.getWidth() * x, r.getBottom() - r.getHeight() * evaluate(shape, x) };
+        i == 0 ? curve.startNewSubPath(pt) : curve.lineTo(pt);
+    }
+    kotoba::display::paintCurve(g, curve, p, r.getBottom());
 
     // Segment curve handles (midpoints), only while hovering the editor.
     if (isMouseOver(true))
@@ -578,20 +539,24 @@ void LfoEditor::paint(juce::Graphics& g)
                 continue;
             const float mx = (a.x + b.x) * 0.5f;
             const juce::Point<float> m { r.getX() + r.getWidth() * mx, r.getBottom() - r.getHeight() * evaluate(shape, mx) };
-            g.setColour(colour::accent.withAlpha(static_cast<int>(i) == curveSegment ? 0.9f : 0.45f));
-            g.drawEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(m), 1.3f);
+            g.setColour(static_cast<int>(i) == curveSegment ? p.text : p.textMuted);
+            g.drawRect(juce::Rectangle<float>(6.0f, 6.0f).withCentre(m), 1.0f);
         }
+
+    for (size_t i = 0; i < shape.points.size(); ++i)
+        kotoba::display::paintHandle(g, toScreen(shape.points[i]),
+                                     p, static_cast<int>(i) == hoverPoint || static_cast<int>(i) == dragPoint);
 
     if (playhead >= 0.0f)
     {
         const float x = r.getX() + r.getWidth() * playhead;
-        const juce::Point<float> p { x, r.getBottom() - r.getHeight() * evaluate(shape, playhead) };
-        g.setColour(modSourceColour(ModSource::Lfo1).withAlpha(0.35f));
+        const juce::Point<float> pt { x, r.getBottom() - r.getHeight() * evaluate(shape, playhead) };
+        g.setColour(p.line);
         g.drawVerticalLine(juce::roundToInt(x), r.getY(), r.getBottom());
-        g.setColour(modSourceColour(ModSource::Lfo1).withAlpha(0.3f));
-        g.fillEllipse(juce::Rectangle<float>(16.0f, 16.0f).withCentre(p));
-        g.setColour(modSourceColour(ModSource::Lfo1));
-        g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(p));
+        g.setColour(p.bg);
+        g.fillRect(juce::Rectangle<float>(8.0f, 8.0f).withCentre(pt));
+        g.setColour(p.value);
+        g.fillRect(juce::Rectangle<float>(6.0f, 6.0f).withCentre(pt));
     }
 }
 
@@ -710,8 +675,7 @@ void LfoEditor::showShapeMenu()
     menu.addItem(7, "Flip horizontally");
     menu.addSeparator();
     menu.addItem(8, "Snap to grid", true, snap);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
-                       [safe = juce::Component::SafePointer<LfoEditor>(this)](int result) {
+    showMenu(menu, *this, [safe = juce::Component::SafePointer<LfoEditor>(this)](int result) {
                            if (safe == nullptr || result <= 0)
                                return;
                            auto& s = safe->shape;
@@ -743,6 +707,6 @@ void LfoEditor::showShapeMenu()
                            s.sanitise();
                            safe->commit();
                            safe->repaint();
-                       });
+                       }, true);
 }
 } // namespace nami::ui

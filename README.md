@@ -4,7 +4,7 @@
 
 # Nami
 
-Synthétiseur wavetable polyphonique (VST3 / AU / Standalone) en C++20 et JUCE 8, avec une interface néomorphique et futuriste redimensionnable de 75 à 200 %.
+Synthétiseur wavetable polyphonique (VST3 / AU / Standalone) en C++20 et JUCE 8, avec une interface redimensionnable de 75 à 200 % dans le design system Kotoba Audio (papier crème, encre, filets gris, angles droits).
 
 - **Deux oscillateurs wavetable** avec 9 modes de warp (FM, RM, sync, PWM…), unisson jusqu'à 16 voix, import de `.wav`, plus un sub et un générateur de bruit.
 - **Filtres** SVF 12/24 dB (passe-bas, passe-haut, passe-bande, coupe-bande) et ladder, avec courbe de réponse déplaçable.
@@ -28,6 +28,7 @@ Synthétiseur wavetable polyphonique (VST3 / AU / Standalone) en C++20 et JUCE 8
 
 - CMake ≥ 3.25, un compilateur C++20 (GCC 11+, Clang 14+, MSVC 2022, Xcode 15+), Ninja recommandé.
 - JUCE et Catch2 sont téléchargés automatiquement par CMake (`FetchContent`), aucune installation manuelle n'est nécessaire.
+- Le design system Kotoba Audio (module JUCE `kotoba_ui` : LookAndFeel, composants, polices Unageo / JetBrains Mono / Kotoba Kana) est pris dans `../DesignSystem` s'il existe à côté du dépôt (cache CMake `KOTOBA_DESIGN_SYSTEM_DIR`), sinon téléchargé depuis `github.com/kotoba-audio/DesignSystem`.
 - **Linux** : dépendances système de JUCE.
   - Debian/Ubuntu :
     ```sh
@@ -64,7 +65,7 @@ Les binaires sont dans `build/Nami_artefacts/Release/{VST3,AU,Standalone}`.
 
 ### Visuels
 
-La bannière, l'image d'aperçu et l'icône (`docs/assets/`, `resources/icon/`) sont dessinées par le code de l'interface. Elles suivent donc le style du plugin. Pour les régénérer :
+La bannière, l'image d'aperçu et l'icône (`docs/assets/`, `resources/icon/`) sont dessinées par le code de l'interface avec le design system Kotoba. Elles suivent donc le style du plugin. Pour les régénérer :
 
 ```sh
 cmake --build build --target NamiBrand
@@ -80,11 +81,11 @@ cp docs/assets/icon-1024.png resources/icon/ && rm docs/assets/icon-1024.png
 src/
   dsp/      moteur audio (oscillateurs, filtres, modulation, effets), sans dépendance UI
   state/    paramètres (APVTS), presets, échanges temps réel UI ↔ audio
-  ui/       interface néomorphique (thème, matières, LookAndFeel, composants, panneaux)
+  ui/       interface (design system Kotoba : LookAndFeel, composants, panneaux)
   plugin/   AudioProcessor / AudioProcessorEditor (colle JUCE)
 tests/      tests Catch2 (DSP, état, plugin)
 bench/      benchmark CPU
-resources/  presets d'usine (JSON), polices, icône de l'application
+resources/  presets d'usine (JSON), icône de l'application
 tools/      générateur de presets, rendus hors écran (captures, visuels)
 docs/       captures (mockups) et visuels (assets)
 ```

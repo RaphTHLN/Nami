@@ -1,11 +1,22 @@
 #pragma once
 
-#include "ui/components/Indicators.h"
 #include "ui/components/WavetableDisplay.h"
 #include "ui/panels/Module.h"
 
 namespace nami::ui
 {
+/** Current wavetable: name and frame read-out in a framed field. */
+class TableField final : public juce::Component
+{
+public:
+    TableField() { setInterceptsMouseClicks(false, false); }
+    void setText(const juce::String& tableName, const juce::String& frameText);
+    void paint(juce::Graphics&) override;
+
+private:
+    juce::String name, frames;
+};
+
 /** One wavetable oscillator: power, "→ Filter" routing, table read-out and
     browser, wavetable display, WT position / level / pan / warp, tuning and
     unison. */
@@ -27,9 +38,10 @@ private:
     const OscParamIds& ids;
 
     BoundToggle toFilter;
-    Readout tableReadout;
-    juce::TextButton prevTable { juce::CharPointer_UTF8("\xe2\x80\xb9") }, nextTable { juce::CharPointer_UTF8("\xe2\x80\xba") },
-        loadTable { "Load" };
+    TableField tableReadout;
+    IconButton prevTable { theme::Icon::ChevronLeft, "Previous wavetable" },
+        nextTable { theme::Icon::ChevronRight, "Next wavetable" };
+    juce::TextButton loadTable { "Load" };
     WavetableDisplay display;
     ChoiceSelector warpMode;
 
@@ -38,5 +50,6 @@ private:
 
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<float> warpArea, tuneGroup, unisonGroup;
+    float dividerY1 = 0.0f, dividerY2 = 0.0f;
 };
 } // namespace nami::ui

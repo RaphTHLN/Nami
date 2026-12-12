@@ -4,69 +4,54 @@
 
 namespace nami::ui
 {
-/** Base of every module: a raised card (cached, with its soft shadows) holding a
-    header (optional power switch + title + header widgets) and a content area.
+/** Base of every module: a kotoba::Panel (ink frame, numbered header, hairline
+    dividers) with an optional power switch at the right of the header. When the
+    module is switched off the panel is dimmed (its controls stay usable).
 
-    The component's bounds extend kMargin beyond the card so the shadows are not
-    clipped; neighbouring modules may overlap in that margin (hitTest only
-    accepts the card). Static decorations (captions, groups) are painted by
-    paintDecorations() into the same cached image, so knobs repainting at 60 Hz
-    never re-render the blurred shadows. */
-class Module : public juce::Component
+    Subclasses lay out their children in layoutContent() and may draw static
+    decorations (section captions, vertical hairlines) in paintDecorations(). */
+class Module : public kotoba::Panel
 {
 public:
-    Module(NamiProcessor& processor, juce::String title = {});
+    Module(NamiProcessor& processor, juce::String title = {}, juce::String number = {});
     ~Module() override;
 
-    static constexpr int kMargin = 16;
-    static constexpr float kPad = 14.0f;
-    static constexpr float kHeader = 40.0f;
-
-    /** Card rectangle in local coordinates. */
-    juce::Rectangle<float> getCardBounds() const;
-    /** Bounds for a module whose card should occupy `card` (in parent coordinates). */
-    static juce::Rectangle<int> boundsForCard(juce::Rectangle<int> card) { return card.expanded(kMargin); }
+    static constexpr float kPad = 12.0f; ///< inner padding of the content area
 
     void resized() override;
-    bool hitTest(int x, int y) override { return getCardBounds().contains(static_cast<float>(x), static_cast<float>(y)); }
+    void paint(juce::Graphics&) override;
 
-    /** Called by the editor's timer (~60 Hz): live displays, mod rings. */
+    /** Called by the editor's timer (~60 Hz): power state, then refresh(). */
+    void update();
+    /** Live displays, mod rings. */
     virtual void refresh() {}
 
-protected:
-    /** Adds a power switch bound to `onParam` at the left of the header. */
-    void setPowerParam(P onParam);
-    /** Lays out the children. `header` is the strip right of the title. */
-    virtual void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) = 0;
-    /** Static drawing above the card and below the children (cached). */
-    virtual void paintDecorations(juce::Graphics&) {}
-    /** Re-renders the cached card (after a decoration changes). */
-    void repaintCard();
+    /** Changes the module number shown before the title ("01"). */
+    void setModuleNumber(const juce::String& number);
 
-    /** Small caption with an accent tick, drawn just above `area`. */
-    static void drawCaption(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& text);
+protected:
+    /** Adds a power switch bound to `onParam` at the right of the header. */
+    void setPowerParam(P onParam);
+    /** Lays out the children. `header` is the free strip of the header, right of the title. */
+    virtual void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) = 0;
+    /** Static drawing over the panel background, below the children. */
+    virtual void paintDecorations(juce::Graphics&) {}
+    void repaintCard() { repaint(); }
+
     /** Lays knobs side by side in `area` (equal widths). */
     static void layoutRow(juce::Rectangle<float> area, std::initializer_list<BoundKnob*> knobs);
+    /** A vertical hairline (panel divider colour). */
+    void drawVerticalDivider(juce::Graphics& g, float x, float top, float bottom) const;
+    /** A horizontal hairline across the content area, at `y` (local coordinates). */
+    void drawHorizontalDivider(juce::Graphics& g, float y) const;
 
     NamiProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
-    juce::String title;
+    juce::String title, number;
 
 private:
-    struct Background final : juce::Component
-    {
-        explicit Background(Module& o) : owner(o)
-        {
-            setInterceptsMouseClicks(false, false);
-            setBufferedToImage(true);
-        }
-        void paint(juce::Graphics& g) override { owner.paintBackground(g); }
-        Module& owner;
-    };
-    void paintBackground(juce::Graphics& g);
-
-    Background background { *this };
     std::unique_ptr<juce::ToggleButton> power;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> powerAttachment;
+    P powerParam = P::Count;
 };
 } // namespace nami::ui

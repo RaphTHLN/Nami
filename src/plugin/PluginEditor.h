@@ -12,11 +12,11 @@
 
 namespace nami
 {
-/** The editor. Everything is laid out on a fixed design canvas
-    (theme::kDesignWidth x kDesignHeight) and scaled with one transform, so the
-    window resizes from 75 % to 200 % with a fixed aspect ratio. Pages: Synth
-    (oscillators, filter, envelopes, LFOs, macros), Matrix, FX; the keyboard
-    strip and the header stay visible. */
+/** The editor, in the Kotoba Audio design system (module kotoba_ui). Everything
+    is laid out on a fixed design canvas (theme::kDesignWidth x kDesignHeight) and
+    scaled with one transform, so the window resizes from 75 % to 200 % with a
+    fixed aspect ratio. Pages: Synth (oscillators, sub, noise, filter, envelopes,
+    LFOs, macros), Matrix, FX; the keyboard strip and the header stay visible. */
 class NamiEditor final : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
@@ -49,8 +49,8 @@ private:
     };
 
     NamiProcessor& processor;
-    /** Fonts and image cache shared by every open editor (see theme::SharedUiResources). */
-    juce::SharedResourcePointer<ui::theme::SharedUiResources> uiResources;
+    /** Declared before every component. It holds the shared kotoba::FontLibrary
+        (a SharedResourcePointer: no static typeface), released with the last editor. */
     ui::NamiLookAndFeel lookAndFeel;
     juce::TooltipWindow tooltips { this, 600 };
     ui::PresetController presets { processor };
@@ -59,7 +59,8 @@ private:
     ui::HeaderBar header { processor, presets };
     juce::Component synthPage, matrixPage, fxPage;
     ui::OscPanel oscA { processor, 0 }, oscB { processor, 1 };
-    ui::SubNoisePanel subNoise { processor };
+    ui::SubPanel sub { processor };
+    ui::NoisePanel noise { processor };
     ui::FilterPanel filter { processor };
     ui::EnvPanel envelopes { processor };
     ui::LfoPanel lfos { processor };

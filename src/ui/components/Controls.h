@@ -2,10 +2,34 @@
 
 #include "plugin/PluginProcessor.h"
 #include "ui/components/Knob.h"
-#include "ui/Materials.h"
 
 namespace nami::ui
 {
+// ---- Helpers ---------------------------------------------------------------------------
+
+/** Shows a popup menu with the LookAndFeel of `target` (menus are desktop windows and
+    would otherwise get JUCE's default look). The callback is not called if `target`
+    has been deleted. */
+void showMenu(juce::PopupMenu& menu, juce::Component& target, std::function<void(int)> onResult,
+              bool atMousePosition = false);
+
+/** Knob read-out of a parameter value: number in the parameter's unit, kHz / s past
+    1000, 0..1 amounts as percentages ("2.00 kHz", "35 ms", "-6.0 dB", "75 %"). */
+juce::String formatParamValue(P param, double plainValue);
+
+/** Square button showing a line icon (chevrons, close, star, info), drawn with the
+    kotoba button styles (outline by default, see kotoba::setVariant). */
+class IconButton final : public juce::Button
+{
+public:
+    IconButton(theme::Icon icon, const juce::String& tooltip);
+    void setIcon(theme::Icon newIcon);
+    void paintButton(juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    theme::Icon icon;
+};
+
 // ---- Bound widgets -------------------------------------------------------------------
 
 /** Knob + APVTS attachment + the modulation destination it represents. */
@@ -25,7 +49,7 @@ BoundKnob makeKnob(juce::AudioProcessorValueTreeState& state, P param, const juc
     engine's live values (message thread, called by the editor's timer). */
 void updateModRings(NamiProcessor& proc, const std::vector<BoundKnob*>& knobs);
 
-/** Pill toggle ("→ Filter", "Sync", "Ping-pong"): inset and accent-coloured when on. */
+/** Toggle button ("→ Filter", "Sync", "Ping-pong"): outline, ink fill when on. */
 struct BoundToggle
 {
     std::unique_ptr<juce::TextButton> button;
@@ -33,7 +57,7 @@ struct BoundToggle
 };
 BoundToggle makeToggle(juce::AudioProcessorValueTreeState& state, P param, const juce::String& text);
 
-/** Round power switch bound to a Bool parameter. */
+/** Module power switch (kotoba square switch, green when on) bound to a Bool parameter. */
 struct BoundPower
 {
     std::unique_ptr<juce::ToggleButton> button;
@@ -43,8 +67,9 @@ BoundPower makePower(juce::AudioProcessorValueTreeState& state, P param);
 
 // ---- Choice selector -------------------------------------------------------------------
 
-/** Inset read-out pill showing the current choice of a Choice/Int parameter.
-    Click (or Enter / Space) opens the list; optional ‹ › arrows step through it;
+/** Drop-down field (kotoba combo look: ink frame, chevron) showing the current
+    choice of a Choice/Int parameter. Values ("1/4", "-1") are set in mono, words in
+    Unageo. Click (or Enter / Space) opens the list; optional ‹ › buttons step through it;
     the mouse wheel steps too. `menuBuilder` can replace the flat list (e.g. the
     grouped destination menu of the matrix). */
 class ChoiceSelector final : public juce::Component, public juce::SettableTooltipClient
@@ -66,14 +91,17 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
     void focusGained(FocusChangeType) override { repaint(); }
     void focusLost(FocusChangeType) override { repaint(); }
+    void enablementChanged() override { repaint(); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
-    void showMenu();
+    void openMenu();
     juce::Rectangle<float> pillBounds() const;
 
     juce::RangedAudioParameter& parameter;
@@ -83,14 +111,15 @@ private:
     int index = 0, count = 1;
     MenuBuilder menuBuilder;
     std::function<juce::String(int)> textFunction;
-    std::unique_ptr<juce::TextButton> prev, next;
+    std::unique_ptr<IconButton> prev, next;
     float wheelAccumulator = 0.0f;
 };
 
 // ---- Modulation sources ---------------------------------------------------------------
 
-/** Small round handle in the source's colour: drag it onto any knob to route the
-    source there (creates a matrix slot). */
+/** Small square handle with a four-way arrow: drag it onto any knob to route the
+    source there (creates a matrix slot). The drag image carries the source's short
+    name ("E1", "L2", "M3"). */
 class ModSourceHandle final : public juce::Component, public juce::SettableTooltipClient
 {
 public:

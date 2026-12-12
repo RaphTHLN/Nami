@@ -6,8 +6,8 @@
 
 namespace nami::ui
 {
-/** Pitch / mod wheel: an inset slot with a raised thumb. The pitch wheel springs
-    back to the centre. Sends MIDI to the processor's UI FIFO; when idle it
+/** Pitch / mod wheel: a framed slot with an ink thumb and value line. The pitch
+    wheel springs back to the centre. Sends MIDI to the processor's UI FIFO; when idle it
     follows the engine's value (host wheels). */
 class Wheel final : public juce::Component, public juce::SettableTooltipClient
 {
@@ -32,7 +32,7 @@ private:
     bool dragging = false;
 };
 
-/** Neumorphic on-screen keyboard (velocity from the click height). */
+/** On-screen keyboard in paper and ink (velocity from the click height). */
 class NamiKeyboard final : public juce::MidiKeyboardComponent
 {
 public:
@@ -65,5 +65,6 @@ private:
     ChoiceSelector voiceMode, glideMode;
     BoundKnob polyphony, glide, bendRange;
     juce::Rectangle<float> wheelArea, voiceGroup, glideGroup;
+    float keyboardLeft = 0.0f, keyboardRight = 0.0f;
 };
 } // namespace nami::ui

@@ -1,29 +1,12 @@
 #pragma once
 
-#include "ui/components/Logo.h"
 #include "ui/panels/PresetBrowser.h"
 
 namespace nami::ui
 {
-/** Stereo output meter: two inset slots, peak with smooth fall, red above 0 dBFS. */
-class VuMeter final : public juce::Component
-{
-public:
-    explicit VuMeter(NamiProcessor& p) : processor(p)
-    {
-        setInterceptsMouseClicks(false, false);
-        setTitle("Output level");
-    }
-    void refresh();
-    void paint(juce::Graphics&) override;
-
-private:
-    NamiProcessor& processor;
-    std::array<float, 2> level {}; ///< displayed, dB
-};
-
-/** Top bar: logo, page tabs, preset bar, master volume + meter, zoom, credits. */
-class HeaderBar final : public juce::Component
+/** Top bar: the Kotoba plug-in header ("NAMI ナミ" + version) holding the page
+    tabs, the preset bar, master volume, output meters, zoom and credits. */
+class HeaderBar final : public kotoba::PluginHeader
 {
 public:
     HeaderBar(NamiProcessor&, PresetController&);
@@ -32,13 +15,16 @@ public:
 
     TabStrip pages { { "Synth", "Matrix", "FX" }, "Page" };
     PresetBar presetBar;
-    juce::TextButton zoom { "100 %" }, credits { "i" };
+    juce::TextButton zoom { "100 %" };
+    IconButton credits { theme::Icon::Info, "About Nami / credits" };
 
 private:
     NamiProcessor& processor;
-    Logo logo;
     BoundKnob master;
-    VuMeter meter;
+    /** Output level, left / right: green segments, red above 0 dBFS (clipping). */
+    std::array<kotoba::Meter, 2> meters { kotoba::Meter(kotoba::Meter::Orientation::horizontal, 16),
+                                          kotoba::Meter(kotoba::Meter::Orientation::horizontal, 16) };
+    std::array<float, 2> level { -100.0f, -100.0f }; ///< displayed, dB (fast attack, smooth fall)
     int slowCounter = 0;
 };
 } // namespace nami::ui

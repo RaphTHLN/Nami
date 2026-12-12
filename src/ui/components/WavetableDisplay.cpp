@@ -85,66 +85,50 @@ juce::Path WavetableDisplay::framePath(const std::vector<float>& s, juce::Rectan
 
 void WavetableDisplay::paint(juce::Graphics& g)
 {
-    using namespace theme;
-    const auto b = getLocalBounds().toFloat().reduced(4.0f);
-    const auto plot = b.reduced(16.0f, 12.0f);
+    const auto& p = kotoba::paletteFor(*this);
+    const auto inner = kotoba::display::paintBackground(g, getLocalBounds().toFloat(), p);
+    const auto plot = inner.reduced(16.0f, 12.0f);
 
-    // Well, grid and the ghost stack only change with the table: cached bitmap.
-    const auto key = "wtStack|" + juce::String::toHexString(static_cast<juce::int64>(reinterpret_cast<juce::pointer_sized_int>(table.get())))
-                     + "|" + juce::String(static_cast<int>(frames.size()));
-    materials::drawCached(g, b, key, [this, plot, b](juce::Graphics& ig, juce::Rectangle<float> local) {
-        juce::Path w;
-        w.addRoundedRectangle(local, kWellRadius);
-        materials::inset(ig, w, 5.0f);
-        ig.reduceClipRegion(w);
-        ig.setColour(colour::shadowDark.withAlpha(0.35f));
-        for (float x = 16.0f; x < local.getRight() - 8.0f; x += 16.0f)
-            for (float y = 14.0f; y < local.getBottom() - 8.0f; y += 16.0f)
-                ig.fillEllipse(x - 0.7f, y - 0.7f, 1.4f, 1.4f);
-        const auto localPlot = plot.translated(-b.getX(), -b.getY());
+    // Faint grey stack of every frame, back to front (cached bitmap).
+    const float scale = std::max(1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto key = juce::String::toHexString(static_cast<juce::int64>(reinterpret_cast<juce::pointer_sized_int>(table.get())))
+                     + "|" + juce::String(static_cast<int>(frames.size())) + "|" + inner.toString() + "|"
+                     + juce::String(scale, 3);
+    if (key != stackKey)
+    {
+        stackKey = key;
+        stackImage = juce::Image(juce::Image::ARGB, std::max(1, juce::roundToInt(inner.getWidth() * scale)),
+                                 std::max(1, juce::roundToInt(inner.getHeight() * scale)), true);
+        juce::Graphics ig(stackImage);
+        ig.addTransform(juce::AffineTransform::translation(-inner.getX(), -inner.getY()).scaled(scale));
         const int count = static_cast<int>(frames.size());
         for (int k = count - 1; k >= 0; --k)
         {
             const float depth = count > 1 ? static_cast<float>(k) / static_cast<float>(count - 1) : 0.0f;
-            ig.setColour(colour::traceGhost.withAlpha(0.18f + 0.30f * (1.0f - depth)));
-            ig.strokePath(framePath(frames[static_cast<size_t>(k)], localPlot, depth), juce::PathStrokeType(0.9f));
+            ig.setColour(p.textMuted.withAlpha(0.12f + 0.28f * (1.0f - depth)));
+            ig.strokePath(framePath(frames[static_cast<size_t>(k)], plot, depth), juce::PathStrokeType(0.8f));
         }
-    });
-
-    juce::Path well;
-    well.addRoundedRectangle(b, kWellRadius);
-    juce::Graphics::ScopedSaveState state(g);
-    g.reduceClipRegion(well);
+    }
+    g.drawImage(stackImage, inner, juce::RectanglePlacement::stretchToFit);
 
     if (table == nullptr)
         return;
+    juce::Graphics::ScopedSaveState state(g);
+    g.reduceClipRegion(inner.toNearestInt());
+
     const float pos = livePosition >= 0.0f ? livePosition : position;
-    const auto cur = frameAt(pos);
-    const auto p = framePath(cur, plot, pos);
-
-    // Gradient fill between the trace and its zero line.
+    const auto cur = framePath(frameAt(pos), plot, pos);
     const auto zero = framePath(std::vector<float>(kPointsPerFrame, 0.0f), plot, pos).getBounds();
-    auto fill = p;
-    fill.lineTo(zero.getRight(), zero.getCentreY());
-    fill.lineTo(zero.getX(), zero.getCentreY());
-    fill.closeSubPath();
-    const auto fb = fill.getBounds();
-    g.setGradientFill(juce::ColourGradient(colour::accent.withAlpha(0.22f), fb.getX(), fb.getY(),
-                                           colour::accent2.withAlpha(0.04f), fb.getX(), fb.getBottom(), false));
-    g.fillPath(fill);
-
-    if (livePosition >= 0.0f) // ghost of the un-modulated (knob) position
-    {
-        g.setColour(colour::accent.withAlpha(0.35f));
-        g.strokePath(framePath(frameAt(position), plot, position), juce::PathStrokeType(1.0f));
-    }
-    materials::strokeWithGlow(g, p, colour::accent.interpolatedWith(colour::accent2, 0.5f), 0.0f, 10.0f, 0.35f);
-    g.setGradientFill(materials::accentGradient(p.getBounds()));
-    g.strokePath(p, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    if (livePosition >= 0.0f) // the un-modulated (knob) position
+        kotoba::display::paintCurve(g, framePath(frameAt(position), plot, position), p, std::nanf(""), true);
+    kotoba::display::paintCurve(g, cur, p, zero.getCentreY());
 
     const int n = table->getNumFrames();
     const int frame = juce::roundToInt(pos * static_cast<float>(n - 1)) + 1;
-    materials::drawText(g, "FRAME " + juce::String(frame).paddedLeft('0', 3) + " / " + juce::String(n).paddedLeft('0', 3),
-                        b.reduced(16.0f, 10.0f), juce::Justification::topLeft, colour::textDim, Face::Mono, 10.5f, false);
+    theme::drawText(g, *this, "FRAME", inner.reduced(10.0f, 6.0f).withHeight(14.0f), juce::Justification::centredLeft,
+                    p.textMuted, kotoba::type::caption);
+    theme::drawText(g, *this, juce::String(frame).paddedLeft('0', 3) + " / " + juce::String(n).paddedLeft('0', 3),
+                    inner.reduced(10.0f, 6.0f).withHeight(14.0f).withTrimmedLeft(44.0f), juce::Justification::centredLeft,
+                    p.textMuted, kotoba::type::valueSm);
 }
 } // namespace nami::ui

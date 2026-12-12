@@ -1,5 +1,4 @@
 #include "ui/panels/CreditsOverlay.h"
-#include "ui/components/Logo.h"
 
 #ifndef NAMI_VERSION_STRING
 #define NAMI_VERSION_STRING "dev"
@@ -9,9 +8,10 @@ namespace nami::ui
 {
 namespace
 {
-constexpr float kCardWidth = 380.0f;
-constexpr float kCardHeight = 500.0f;
-constexpr float kLineHeight = 15.0f;
+constexpr float kCardWidth = 500.0f;
+constexpr float kCardHeight = 540.0f;
+constexpr float kLineHeight = 18.0f;
+constexpr float kCaptionHeight = 20.0f;
 } // namespace
 
 std::vector<CreditsOverlay::Section> CreditsOverlay::sections()
@@ -21,8 +21,9 @@ std::vector<CreditsOverlay::Section> CreditsOverlay::sections()
         { "Built with",
           { juce::SystemStats::getJUCEVersion() + " (AGPLv3 / JUCE licence)", "Catch2 (BSL-1.0) for the test suite" } },
         { "Typefaces",
-          { "Montserrat, The Montserrat Project Authors (SIL OFL 1.1)",
-            "Noto Sans Mono, The Noto Project Authors (SIL OFL 1.1)" } },
+          { "Unageo, The Unageo Project Authors (SIL OFL 1.1)",
+            "JetBrains Mono, The JetBrains Mono Project Authors (SIL OFL 1.1)",
+            "Kotoba Kana, from Noto Sans CJK JP (SIL OFL 1.1)" } },
         { "DSP references",
           { "V. Zavalishin, The Art of VA Filter Design (TPT ladder)", "A. Simper, linear trapezoidal SVF",
             "R. Bristow-Johnson, Audio EQ Cookbook", "P. Kellet, pink noise filter",
@@ -31,16 +32,17 @@ std::vector<CreditsOverlay::Section> CreditsOverlay::sections()
 }
 
 CreditsOverlay::CreditsOverlay()
+    : identity("Nami", juce::String(juce::CharPointer_UTF8("\xe3\x83\x8a\xe3\x83\x9f")), "v" NAMI_VERSION_STRING)
 {
     setWantsKeyboardFocus(true);
     setVisible(false);
-    close.setTooltip("Close");
+    identity.setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(identity);
+    kotoba::setVariant(close, kotoba::ButtonVariant::ghost);
     close.onClick = [this] { hide(); };
-    addAndMakeVisible(close);
+    identity.addAndMakeVisible(close);
     repoLink.setButtonText("github.com/kotoba-audio/Nami");
     repoLink.setURL(juce::URL(kRepositoryUrl));
-    repoLink.setFont(theme::font(theme::Face::Label, 11.0f), false, juce::Justification::centredLeft);
-    repoLink.setColour(juce::HyperlinkButton::textColourId, theme::colour::accent);
     repoLink.setTooltip(kRepositoryUrl);
     addAndMakeVisible(repoLink);
     setTitle("About Nami");
@@ -69,11 +71,17 @@ juce::Rectangle<float> CreditsOverlay::cardBounds() const
 
 void CreditsOverlay::resized()
 {
-    const auto card = cardBounds();
-    close.setBounds(juce::Rectangle<float>(card.getRight() - 54.0f, card.getY() + 12.0f, 42.0f, 42.0f).toNearestInt());
-    // "Source code" line sits just above the copyright footer (see paint()).
-    repoLink.setBounds(card.reduced(28.0f, 16.0f).removeFromBottom(58.0f).removeFromTop(18.0f).withTrimmedLeft(12.0f)
-                           .withWidth(220.0f).toNearestInt());
+    auto card = cardBounds().reduced(1.0f);
+    identity.setBounds(card.removeFromTop(static_cast<float>(kotoba::PluginHeader::preferredHeight)).toNearestInt());
+    const auto c = identity.getContentArea();
+    close.setBounds(c.withLeft(c.getRight() - kotoba::size::controlHeight)
+                        .withSizeKeepingCentre(kotoba::size::controlHeight, kotoba::size::controlHeight));
+
+    repoLink.setFont(kotoba::fontFor(*this, kotoba::type::body), true, juce::Justification::centredLeft);
+    // "Source code" link sits just above the copyright footer (see paint()).
+    auto body = card.reduced(28.0f, 18.0f);
+    body.removeFromBottom(kLineHeight + 8.0f);
+    repoLink.setBounds(body.removeFromBottom(kLineHeight).withWidth(260.0f).toNearestInt());
 }
 
 void CreditsOverlay::mouseDown(const juce::MouseEvent& e)
@@ -94,47 +102,36 @@ bool CreditsOverlay::keyPressed(const juce::KeyPress& k)
 
 void CreditsOverlay::paint(juce::Graphics& g)
 {
-    using namespace theme;
-    // Frosted veil over the instrument.
-    g.fillAll(colour::surface.withAlpha(0.82f));
+    const auto& p = kotoba::paletteFor(*this);
+    g.fillAll(p.scrim);
 
     const auto card = cardBounds();
-    juce::Path cardPath;
-    cardPath.addRoundedRectangle(card, kCardRadius);
-    materials::raised(g, cardPath, kElevationCard);
+    g.setColour(p.bg);
+    g.fillRect(card);
+    g.setColour(p.frame);
+    g.drawRect(card, static_cast<float>(kotoba::size::border));
 
-    auto area = card.reduced(28.0f, 22.0f);
-    Logo::draw(g, area.removeFromTop(56.0f), true);
-    area.removeFromTop(6.0f);
-    materials::drawText(g, "Wavetable synthesizer", area.removeFromTop(18.0f), juce::Justification::centredLeft,
-                        colour::text, Face::Label, 12.0f, false);
-    materials::drawText(g, juce::String("Version ") + NAMI_VERSION_STRING, area.removeFromTop(16.0f),
-                        juce::Justification::centredLeft, colour::accent, Face::Mono, 11.0f, false);
-    area.removeFromTop(10.0f);
+    auto area = card.reduced(28.0f, 18.0f).withTrimmedTop(static_cast<float>(kotoba::PluginHeader::preferredHeight));
+    theme::drawText(g, *this, "Wavetable synthesizer", area.removeFromTop(kLineHeight + 4.0f),
+                    juce::Justification::centredLeft, p.text, kotoba::type::body);
+    area.removeFromTop(8.0f);
 
     for (const auto& section : sections())
     {
-        auto caption = area.removeFromTop(18.0f);
-        g.setGradientFill(materials::accentGradient(caption));
-        g.fillRoundedRectangle(caption.getX(), caption.getCentreY() - 1.5f, 6.0f, 3.0f, 1.5f);
-        materials::drawText(g, section.title, caption.withTrimmedLeft(12.0f), juce::Justification::centredLeft,
-                            colour::textDim);
+        theme::drawText(g, *this, section.title, area.removeFromTop(kCaptionHeight), juce::Justification::centredLeft,
+                        p.textMuted, kotoba::type::caption);
         for (const auto& line : section.lines)
-            materials::drawText(g, line, area.removeFromTop(kLineHeight).withTrimmedLeft(12.0f),
-                                juce::Justification::centredLeft, colour::textStrong, Face::Label, 11.0f, false);
-        area.removeFromTop(8.0f);
+            theme::drawText(g, *this, line, area.removeFromTop(kLineHeight), juce::Justification::centredLeft, p.text,
+                            kotoba::type::body);
+        area.removeFromTop(10.0f);
     }
 
-    {
-        auto footer = card.reduced(28.0f, 16.0f).removeFromBottom(58.0f);
-        auto caption = footer.removeFromTop(18.0f).translated(0.0f, -18.0f);
-        g.setGradientFill(materials::accentGradient(caption));
-        g.fillRoundedRectangle(caption.getX(), caption.getCentreY() - 1.5f, 6.0f, 3.0f, 1.5f);
-        materials::drawText(g, "Source code", caption.withTrimmedLeft(12.0f), juce::Justification::centredLeft,
-                            colour::textDim);
-    }
-    materials::drawText(g, juce::CharPointer_UTF8("\xc2\xa9 2026 Kotoba Audio. All rights reserved."),
-                        card.reduced(28.0f, 16.0f).removeFromBottom(16.0f), juce::Justification::centredLeft,
-                        colour::textDim, Face::Label, 10.0f, false);
+    auto footer = card.reduced(28.0f, 18.0f);
+    const auto copyright = footer.removeFromBottom(kLineHeight);
+    footer.removeFromBottom(8.0f + kLineHeight);
+    theme::drawText(g, *this, "Source code", footer.removeFromBottom(kCaptionHeight), juce::Justification::centredLeft,
+                    p.textMuted, kotoba::type::caption);
+    theme::drawText(g, *this, juce::CharPointer_UTF8("\xc2\xa9 2026 Kotoba Audio. All rights reserved."), copyright,
+                    juce::Justification::centredLeft, p.textMuted, kotoba::type::body);
 }
 } // namespace nami::ui

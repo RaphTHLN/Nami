@@ -5,39 +5,51 @@
 
 namespace nami::ui
 {
-/** Row of radio pill buttons ("1 2 3 4", "Synth Matrix FX"). */
-class TabStrip final : public juce::Component
+/** Exclusive choice in a row ("1 2 3 4", "Synth Matrix FX"): a kotoba::Segmented
+    (ink frame, selected segment in ink). Segments share the width equally, or in
+    proportion to their text. */
+class TabStrip final : public kotoba::Segmented
 {
 public:
-    explicit TabStrip(const juce::StringArray& names, const juce::String& accessibleTitle = {});
-    std::function<void(int)> onChange;
-    void setSelected(int index, juce::NotificationType n = juce::sendNotificationSync);
-    int getSelected() const noexcept { return selected; }
+    explicit TabStrip(const juce::StringArray& names, const juce::String& accessibleTitle = {},
+                      bool proportionalWidths = false);
+    void setSelected(int index, juce::NotificationType n = juce::sendNotificationSync) { setSelectedIndex(index, n); }
+    int getSelected() const noexcept { return getSelectedIndex(); }
     void resized() override;
-    juce::TextButton& getButton(int i) { return *buttons[static_cast<size_t>(i)]; }
 
 private:
-    std::vector<std::unique_ptr<juce::TextButton>> buttons;
-    int selected = 0;
+    bool proportional;
 };
 
 // ------------------------------------------------------------------------------------
-/** Sub oscillator and noise generator, side by side. */
-class SubNoisePanel final : public Module
+/** Sub oscillator: shape, octave, routing, level and pan. */
+class SubPanel final : public Module
 {
 public:
-    explicit SubNoisePanel(NamiProcessor&);
+    explicit SubPanel(NamiProcessor&);
     void refresh() override;
 
 private:
     void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) override;
-    void paintDecorations(juce::Graphics&) override;
 
-    BoundPower subOn, noiseOn;
-    BoundToggle subToFilter, noiseToFilter;
-    ChoiceSelector subShape, subOctave, noiseType;
-    BoundKnob subLevel, subPan, noiseLevel, noisePan;
-    juce::Rectangle<float> subTitle, noiseTitle, divider;
+    BoundToggle toFilter;
+    ChoiceSelector shape, octave;
+    BoundKnob level, pan;
+};
+
+/** Noise generator: type, routing, level and pan. */
+class NoisePanel final : public Module
+{
+public:
+    explicit NoisePanel(NamiProcessor&);
+    void refresh() override;
+
+private:
+    void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) override;
+
+    BoundToggle toFilter;
+    ChoiceSelector type;
+    BoundKnob level, pan;
 };
 
 // ------------------------------------------------------------------------------------
@@ -49,10 +61,12 @@ public:
 
 private:
     void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) override;
+    void paintDecorations(juce::Graphics&) override;
 
     ChoiceSelector type;
     FilterResponse response;
     BoundKnob cutoff, resonance, drive, mix, keyTrack;
+    float dividerY = 0.0f;
 };
 
 // ------------------------------------------------------------------------------------
@@ -79,6 +93,7 @@ private:
     std::array<Set, kNumEnvelopes> sets;
     int current = 0;
     juce::Rectangle<float> adsrGroup, curveGroup;
+    float dividerY = 0.0f;
 };
 
 // ------------------------------------------------------------------------------------
@@ -97,7 +112,7 @@ private:
     TabStrip tabs;
     ModSourceHandle handle;
     LfoEditor editor;
-    juce::TextButton shapeButton { juce::CharPointer_UTF8("Shape \xe2\x96\xbe") };
+    juce::TextButton shapeButton { "Shape" };
     struct Set
     {
         BoundKnob rate, phase;
@@ -107,9 +122,11 @@ private:
     std::array<Set, kNumLfos> sets;
     int current = 0;
     juce::Rectangle<float> timingGroup, modeGroup;
+    float dividerY = 0.0f;
 };
 
 // ------------------------------------------------------------------------------------
+/** Four macro knobs, each with a handle to drag it onto a destination. */
 class MacroPanel final : public Module
 {
 public:
@@ -118,8 +135,10 @@ public:
 
 private:
     void layoutContent(juce::Rectangle<float> content, juce::Rectangle<float> header) override;
+    void paintDecorations(juce::Graphics&) override;
 
     std::array<BoundKnob, kNumMacros> knobs;
     std::array<ModSourceHandle, kNumMacros> handles;
+    juce::Rectangle<float> hint;
 };
 } // namespace nami::ui

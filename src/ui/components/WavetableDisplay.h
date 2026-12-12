@@ -1,13 +1,13 @@
 #pragma once
 
 #include "dsp/Wavetable.h"
-#include "ui/Materials.h"
+#include "ui/Theme.h"
 
 namespace nami::ui
 {
-/** Wavetable view set into an inset well: all frames stacked in 3D as faint
-    traces, the current frame (WT position, live modulated value when routed)
-    as a glowing indigo -> cyan trace with a gradient fill. */
+/** Wavetable view on a kotoba display: all frames stacked in 3D as faint grey
+    traces, the current frame (WT position, live modulated value when routed) as
+    the ink curve with a light fill, the knob position as a thin secondary trace. */
 class WavetableDisplay final : public juce::Component
 {
 public:
@@ -26,6 +26,11 @@ private:
     void rebuildFrames();
     std::vector<float> frameAt(float position) const;
     juce::Path framePath(const std::vector<float>& samples, juce::Rectangle<float> area, float depth) const;
+
+    /** The grey stack only changes with the table or the size: kept in a bitmap
+        (a member, released with the component; never static). */
+    juce::Image stackImage;
+    juce::String stackKey;
 
     dsp::WavetablePtr table;
     std::vector<std::vector<float>> frames; ///< decimated frames for drawing

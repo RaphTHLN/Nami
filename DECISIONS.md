@@ -84,21 +84,18 @@ Format : **contexte → décision (pourquoi)**.
 
 ## Interface
 
-- **Style néomorphique / futuriste (remplace le skeuomorphisme de la spec)** → **demande explicite de l'utilisateur** après la maquette « studio 70-80 », qu'il a rejetée. Tout est moulé dans une seule surface gris-lavande (`#E4E6EE`). Chaque élément est **en relief** (ombre claire en haut à gauche, ombre bleutée en bas à droite) ou **en creux** (mêmes ombres à l'intérieur). La couleur est réservée aux données et aux états : dégradé indigo → cyan pour les valeurs et les tracés lumineux, vert pour « allumé », une couleur par famille de sources de modulation.
-- Abandonnés avec l'ancien style : aluminium brossé, noyer, vis, LCD ambre, CRT phosphore et VU à aiguille. Leurs équivalents :
-  - Afficheur de wavetable dans un puits en creux.
-  - Read-outs en pilule creuse.
-  - LEDs en points lumineux.
-  - Interrupteurs en bouton power rond (enfoncé quand actif).
-- La lumière unique en haut à gauche, les tokens centralisés (`Theme.h`) et le LookAndFeel unique sont conservés.
-- **Knob** → puits circulaire en creux, arc de valeur lumineux (depuis le centre pour les paramètres bipolaires), dôme en relief et point d'index lumineux. Les anneaux de modulation sont dessinés à l'extérieur du puits.
-- **Typographie** → Montserrat SemiBold/Bold (géométrique, comme le kit de référence) et Noto Sans Mono pour les valeurs. Les deux sont sous SIL OFL et embarquées.
-- **Contraste** → texte `#555A7C` sur la surface : 5,6:1. Titres : 9,1:1. Le gris clair (3,4:1) n'est utilisé que pour les légendes non essentielles.
-- **Performance** → les ombres floues sont coûteuses : les cartes de module sont mises en cache (`setBufferedToImage`) et ne sont redessinées qu'au redimensionnement.
+- **Design system Kotoba Audio (remplace le style néomorphique)** → l'interface utilise le module JUCE `kotoba_ui` du dépôt `DesignSystem`, commun aux plugins Kotoba : fond papier `#F5F3EF`, encre `#131313`, filets gris, angles droits, ni ombre, ni dégradé, ni lueur. Le thème clair est le thème par défaut. Toutes les couleurs viennent de `kotoba::paletteFor()` ; il n'y a plus de constantes de couleur ni de police dans Nami (`Theme.h` ne garde que le canevas, des aides de texte et les icônes vectorielles).
+- **Couleur réservée au sens** → rouge pour l'action principale ou l'écrêtage (zone au-dessus de 0 dBFS des vumètres), vert pour « allumé » (interrupteurs, effets actifs). Les valeurs et les tracés sont à l'encre.
+- **Sources de modulation sans couleur** → une source se reconnaît à son nom court (`E1`–`E4`, `L1`–`L4`, `M1`–`M4`, `VEL`…) sur la poignée qu'on glisse et dans la matrice, et à son numéro de slot. Sur un knob, jusqu'à trois anneaux de modulation se distinguent par leur trait (plein, tirets, pointillés) ; l'infobulle liste les routages.
+- **Modules** → chaque module est un `kotoba::Panel` numéroté dans l'ordre du signal : 01–02 oscillateurs, 03 sub, 04 bruit, 05 filtre, 06 enveloppes, 07 LFO, 08 macros. Les effets sont numérotés selon leur position dans la chaîne. Un module éteint est atténué par le panneau.
+- **En-tête** → `kotoba::PluginHeader` (« NAMI ナミ » et version) avec, dans sa zone de contenu : onglets de page (`kotoba::Segmented`), barre de presets, volume master, vumètres L/R (`kotoba::Meter`), zoom et crédits.
+- **Knob** → le knob de Nami reste une `juce::Slider` (glisser-déposer de modulation, anneaux, menus contextuels), mais il est dessiné par le LookAndFeel Kotoba avec le nom en Unageo et la valeur en JetBrains Mono, formatée côté UI (Hz/kHz, ms/s, %, dB).
+- **Typographie** → Unageo pour les mots (titres, libellés et boutons en capitales), JetBrains Mono pour tous les nombres, unités et valeurs, Kotoba Kana pour « ナミ ». Les polices viennent du module `kotoba_ui` (SIL OFL) ; Nami n'embarque plus de police. Aucun `juce::Typeface` ni `juce::Image` statique : la `kotoba::FontLibrary` est une `SharedResourcePointer`, libérée avec le dernier éditeur.
+- **Menus et boîtes de dialogue** → les menus déroulants et la boîte d'enregistrement de preset sont des fenêtres de bureau : ils reçoivent explicitement le LookAndFeel de l'éditeur (`ui::showMenu`, `AlertWindow::setLookAndFeel`).
 
 - **Pages plutôt que tiroirs superposés** → la matrice et les effets occupent la zone des modules (Synth / Matrix / FX), avec une entrée animée façon tiroir. L'en-tête et le clavier restent visibles. Une matrice de 32 lignes et 9 cartes d'effets ne tiennent pas lisiblement dans un tiroir partiel à 100 %.
 - **Canevas de conception fixe 1280 × 920, mis à l'échelle par une transformation** → une seule mise en page pour toutes les tailles de 75 à 200 %. La taille est mémorisée dans la session et bornée à l'écran au démarrage.
-- **Pas d'OpenGL** → le rendu logiciel de JUCE suffit une fois les reliefs statiques mis en cache en bitmap (environ 4–5 % d'un cœur au repos). Un contexte OpenGL apporte des problèmes connus selon les hôtes et sous Linux, sans gain mesurable ici.
+- **Pas d'OpenGL** → le rendu logiciel de JUCE suffit : le style plat ne dessine que des aplats et des traits fins. Un contexte OpenGL apporte des problèmes connus selon les hôtes et sous Linux, sans gain mesurable ici.
 - **LFO Trig / Env sans note** → pas de tête de lecture : ces LFO n'existent que dans une voix. Les LFO Free tournent en permanence.
 - **Modulation par glisser-déposer** → lâcher une source sur un knob crée un slot dans la matrice (le premier libre, ou celui qui fait déjà ce routage) avec un amount de 50 %. Le réglage fin se fait dans la page Matrix ; le clic droit sur un knob retire une modulation.
 - **Clavier virtuel et molettes** → leurs messages MIDI passent par une FIFO sans verrou (512 événements), appliquée en début de bloc audio.

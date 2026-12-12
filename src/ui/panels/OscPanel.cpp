@@ -4,8 +4,34 @@
 namespace nami::ui
 {
 // ------------------------------------------------------------------------------------
+void TableField::setText(const juce::String& tableName, const juce::String& frameText)
+{
+    if (tableName != name || frameText != frames)
+    {
+        name = tableName;
+        frames = frameText;
+        repaint();
+    }
+}
+
+void TableField::paint(juce::Graphics& g)
+{
+    const auto& p = kotoba::paletteFor(*this);
+    const auto r = getLocalBounds().toFloat();
+    g.setColour(p.frame);
+    g.drawRect(r, static_cast<float>(kotoba::size::border));
+    auto text = r.reduced(static_cast<float>(kotoba::space::sm) + 2.0f, 0.0f);
+    const auto& indexStyle = theme::isValueText(frames) ? kotoba::type::valueSm : kotoba::type::caption;
+    const auto framesW = theme::textWidth(*this, frames, indexStyle) + 4.0f;
+    theme::drawText(g, *this, frames, text.removeFromRight(framesW), juce::Justification::centredRight, p.textMuted,
+                    indexStyle);
+    theme::drawText(g, *this, name, text, juce::Justification::centredLeft, p.text, kotoba::type::body);
+}
+
+// ------------------------------------------------------------------------------------
 OscPanel::OscPanel(NamiProcessor& p, int oscIndex)
-    : Module(p, oscIndex == 0 ? "Oscillator A" : "Oscillator B"), osc(oscIndex), ids(kOscParams[oscIndex]),
+    : Module(p, oscIndex == 0 ? "Oscillator A" : "Oscillator B", oscIndex == 0 ? "01" : "02"), osc(oscIndex),
+      ids(kOscParams[oscIndex]),
       warpMode(p.getState(), kOscParams[oscIndex].warpMode)
 {
     auto& st = state;
@@ -31,10 +57,8 @@ OscPanel::OscPanel(NamiProcessor& p, int oscIndex)
     addAndMakeVisible(tableReadout);
     addAndMakeVisible(display);
     addAndMakeVisible(warpMode);
-    for (auto* b : { &prevTable, &nextTable, &loadTable })
+    for (juce::Component* b : std::initializer_list<juce::Component*> { &prevTable, &nextTable, &loadTable })
         addAndMakeVisible(*b);
-    prevTable.setTooltip("Previous wavetable");
-    nextTable.setTooltip("Next wavetable");
     loadTable.setTooltip("Import a .wav as a wavetable");
     prevTable.onClick = [this] { stepTable(-1); };
     nextTable.onClick = [this] { stepTable(1); };
@@ -79,10 +103,12 @@ void OscPanel::refresh()
     const float live = processor.getEngine().getLiveModValue(modDestinationIndex(ids.wtPos));
     display.setPosition(base, live);
 
-    const int frames = table != nullptr ? table->getNumFrames() : 1;
-    const int frame = juce::roundToInt((live >= 0.0f ? live : base) * static_cast<float>(frames - 1)) + 1;
+    // Table field: name and position in the factory list (the frame is shown in the display).
+    const int count = dsp::WavetableFactory::kNumFactoryTables;
+    const int index = juce::roundToInt(processor.paramValue(ids.table));
     tableReadout.setText(table != nullptr ? table->getName() : juce::String("--"),
-                         juce::String(frame).paddedLeft('0', 3) + "/" + juce::String(frames).paddedLeft('0', 3));
+                         index < count ? juce::String(index + 1).paddedLeft('0', 2) + " / " + juce::String(count).paddedLeft('0', 2)
+                                       : juce::String("User"));
 
     warpAmount.knob->setEnabled(warpMode.getIndex() != 0);
 
@@ -91,38 +117,54 @@ void OscPanel::refresh()
 
 void OscPanel::paintDecorations(juce::Graphics& g)
 {
-    drawCaption(g, warpArea, "Warp mode");
-    drawCaption(g, tuneGroup, "Tune");
-    drawCaption(g, unisonGroup, "Unison");
+    drawHorizontalDivider(g, dividerY1);
+    drawHorizontalDivider(g, dividerY2);
+    drawVerticalDivider(g, unisonGroup.getX() - 1.0f, dividerY2 + 1.0f, static_cast<float>(getHeight() - 1));
+    theme::drawCaption(g, *this, warpArea.withTrimmedBottom(warpArea.getHeight() - 14.0f), "Warp mode");
+    theme::drawCaption(g, *this, tuneGroup.withHeight(14.0f), "Tune");
+    theme::drawCaption(g, *this, unisonGroup.withHeight(14.0f).withTrimmedLeft(static_cast<float>(kotoba::space::sm)),
+                       "Unison");
 }
 
 void OscPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> header)
 {
-    toFilter.button->setBounds(header.removeFromRight(92.0f).withSizeKeepingCentre(92.0f, 36.0f).toNearestInt());
+    toFilter.button->setBounds(header.removeFromRight(88.0f).withSizeKeepingCentre(88.0f, 26.0f).toNearestInt());
 
-    auto row = b.removeFromTop(40.0f);
+    // Wavetable: field, browse, import.
+    auto row = b.removeFromTop(static_cast<float>(kotoba::size::controlHeightCompact));
     loadTable.setBounds(row.removeFromRight(64.0f).toNearestInt());
-    nextTable.setBounds(row.removeFromRight(38.0f).toNearestInt());
-    prevTable.setBounds(row.removeFromRight(38.0f).toNearestInt());
-    tableReadout.setBounds(row.toNearestInt());
+    row.removeFromRight(static_cast<float>(kotoba::space::sm));
+    const float h = row.getHeight();
+    nextTable.setBounds(row.removeFromRight(h).toNearestInt());
+    prevTable.setBounds(row.removeFromRight(h - 1.0f).withWidth(h).toNearestInt());
+    tableReadout.setBounds(row.withTrimmedRight(-1.0f).toNearestInt());
 
-    auto small = b.removeFromBottom(64.0f);
-    b.removeFromBottom(16.0f);
-    auto main = b.removeFromBottom(88.0f);
-    b.removeFromTop(4.0f);
-    display.setBounds(b.reduced(0.0f, 2.0f).toNearestInt());
+    // Bottom section: tune | unison.
+    const float smallH = static_cast<float>(octave.knob->getIdealHeight());
+    auto small = b.removeFromBottom(14.0f + smallH);
+    b.removeFromBottom(static_cast<float>(kotoba::space::sm));
+    dividerY2 = b.getBottom();
+    b.removeFromBottom(static_cast<float>(kotoba::space::md));
+
+    // Main controls.
+    auto main = b.removeFromBottom(static_cast<float>(wtPos.knob->getIdealHeight()));
+    b.removeFromBottom(static_cast<float>(kotoba::space::sm));
+    dividerY1 = b.getBottom();
+    b.removeFromBottom(static_cast<float>(kotoba::space::md));
+    b.removeFromTop(static_cast<float>(kotoba::space::sm));
+    display.setBounds(b.toNearestInt());
 
     auto place = [](BoundKnob& k, juce::Rectangle<float> area) { k.knob->setBounds(area.toNearestInt()); };
     place(wtPos, main.removeFromLeft(84.0f));
     place(level, main.removeFromLeft(62.0f));
     place(pan, main.removeFromLeft(62.0f));
     place(warpAmount, main.removeFromRight(62.0f));
-    warpArea = main.reduced(2.0f, 0.0f).withTrimmedTop(26.0f).withHeight(34.0f);
-    warpMode.setBounds(warpArea.toNearestInt());
+    warpArea = main.reduced(4.0f, 0.0f).withTrimmedTop(10.0f).withHeight(14.0f + 4.0f + kotoba::size::controlHeightCompact);
+    warpMode.setBounds(warpArea.withTrimmedTop(18.0f).toNearestInt());
 
     tuneGroup = small.removeFromLeft(small.getWidth() * 0.5f);
     unisonGroup = small;
-    layoutRow(tuneGroup, { &octave, &semi, &fine, &phase });
-    layoutRow(unisonGroup, { &unison, &detune, &blend, &spread });
+    layoutRow(tuneGroup.withTrimmedTop(14.0f).withTrimmedRight(4.0f), { &octave, &semi, &fine, &phase });
+    layoutRow(unisonGroup.withTrimmedTop(14.0f).withTrimmedLeft(4.0f), { &unison, &detune, &blend, &spread });
 }
 } // namespace nami::ui

@@ -2,13 +2,11 @@
 
 namespace nami::ui
 {
-using namespace theme;
-
 namespace
 {
 juce::StringArray categoryTabs()
 {
-    juce::StringArray names { juce::String("All"), juce::String(juce::CharPointer_UTF8("\xe2\x98\x85")) };
+    juce::StringArray names { juce::String("All"), juce::String("Favourites") };
     names.addArray(presetCategories());
     return names;
 }
@@ -63,6 +61,9 @@ void PresetController::saveAs(juce::Component* parent)
 {
     dialog = std::make_unique<juce::AlertWindow>("Save preset", "Saved in " + lib.getUserPresetFolder().getFullPathName(),
                                                  juce::MessageBoxIconType::NoIcon, parent);
+    // The dialog is a desktop window: give it the editor's (Kotoba) LookAndFeel.
+    if (parent != nullptr)
+        dialog->setLookAndFeel(&parent->getLookAndFeel());
     const auto current = processor.capturePreset();
     dialog->addTextEditor("name", current.name.isNotEmpty() ? current.name : "My preset", "Name");
     dialog->addComboBox("category", presetCategories(), "Category");
@@ -108,15 +109,13 @@ void PresetController::onDialogClosed(int result)
 // ====================================================================================
 PresetBar::PresetBar(NamiProcessor& p, PresetController& c) : processor(p), presets(c)
 {
-    fav.setTooltip("Favourite");
-    prev.setTooltip("Previous preset");
-    next.setTooltip("Next preset");
+    kotoba::setVariant(save, kotoba::ButtonVariant::ink);
     save.setTooltip("Save the current sound as a user preset");
     fav.onClick = [this] { presets.toggleFavourite(); };
     prev.onClick = [this] { presets.step(-1); };
     next.onClick = [this] { presets.step(1); };
     save.onClick = [this] { presets.saveAs(getTopLevelComponent()); };
-    for (auto* b : { &fav, &prev, &next, &save })
+    for (juce::Component* b : std::initializer_list<juce::Component*> { &fav, &prev, &next, &save })
         addAndMakeVisible(*b);
     setTitle("Preset");
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -136,8 +135,7 @@ void PresetBar::refresh()
     }
     if (n.isEmpty())
         n = "Init";
-    fav.setButtonText(isFav ? juce::CharPointer_UTF8("\xe2\x98\x85") : juce::CharPointer_UTF8("\xe2\x98\x86"));
-    fav.setToggleState(isFav, juce::dontSendNotification);
+    fav.setIcon(isFav ? theme::Icon::StarFilled : theme::Icon::Star);
     if (n != name || cat != category)
     {
         name = n;
@@ -149,42 +147,41 @@ void PresetBar::refresh()
 
 juce::Rectangle<float> PresetBar::nameArea() const
 {
-    auto b = getLocalBounds().toFloat();
-    b.removeFromLeft(static_cast<float>(fav.getRight()));
-    b.removeFromRight(static_cast<float>(getWidth() - prev.getX()));
-    return b;
+    return juce::Rectangle<float>(static_cast<float>(fav.getRight() - 1), 0.0f,
+                                  static_cast<float>(prev.getX() - fav.getRight() + 2), static_cast<float>(getHeight()));
 }
 
 void PresetBar::resized()
 {
+    // [star][name ............ v][<][>]  [SAVE]: one ink frame, hairline joints.
     auto b = getLocalBounds();
-    save.setBounds(b.removeFromRight(70));
-    next.setBounds(b.removeFromRight(40));
-    prev.setBounds(b.removeFromRight(40));
-    b.removeFromRight(4);
-    fav.setBounds(b.removeFromLeft(44).reduced(2, 2).translated(4, 0));
+    const int h = b.getHeight();
+    save.setBounds(b.removeFromRight(72));
+    b.removeFromRight(kotoba::space::sm);
+    next.setBounds(b.removeFromRight(h));
+    prev.setBounds(b.removeFromRight(h - 1).withWidth(h));
+    fav.setBounds(b.removeFromLeft(h));
 }
 
 void PresetBar::paint(juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat().withTrimmedRight(static_cast<float>(getWidth() - prev.getX() + 2)).reduced(2.0f, 3.0f);
-    materials::insetRounded(g, r, r.getHeight() * 0.5f, 3.0f);
+    const auto& p = kotoba::paletteFor(*this);
+    const auto r = nameArea();
+    g.setColour(isMouseOver(false) ? p.bgHover : p.bg);
+    g.fillRect(r);
+    g.setColour(p.frame);
+    g.drawRect(r, static_cast<float>(kotoba::size::border));
 
-    auto text = nameArea().reduced(8.0f, 0.0f);
-    // Browse chevron.
-    const auto chev = text.removeFromRight(10.0f).withSizeKeepingCentre(8.0f, 4.5f);
-    juce::Path v;
-    v.startNewSubPath(chev.getX(), chev.getY());
-    v.lineTo(chev.getCentreX(), chev.getBottom());
-    v.lineTo(chev.getRight(), chev.getY());
-    g.setColour(colour::textDim);
-    g.strokePath(v, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    auto text = r.reduced(static_cast<float>(kotoba::space::md), 0.0f);
+    theme::drawIcon(g, theme::Icon::ChevronDown, text.removeFromRight(12.0f), p.text);
+    text.removeFromRight(static_cast<float>(kotoba::space::sm));
     if (category.isNotEmpty())
     {
-        auto cat = text.removeFromRight(90.0f);
-        materials::drawText(g, category, cat, juce::Justification::centredRight, colour::textDim);
+        const auto w = theme::textWidth(*this, category, kotoba::type::caption) + 8.0f;
+        theme::drawText(g, *this, category, text.removeFromRight(w), juce::Justification::centredRight, p.textMuted,
+                        kotoba::type::caption);
     }
-    materials::drawText(g, name, text, juce::Justification::centredLeft, colour::textStrong, Face::Title, 14.0f, false);
+    theme::drawText(g, *this, name, text, juce::Justification::centredLeft, p.text, kotoba::type::body);
 }
 
 void PresetBar::mouseUp(const juce::MouseEvent& e)
@@ -195,15 +192,15 @@ void PresetBar::mouseUp(const juce::MouseEvent& e)
 
 // ====================================================================================
 PresetBrowser::PresetBrowser(NamiProcessor& p, PresetController& c)
-    : processor(p), presets(c), categories(categoryTabs(), "Category")
+    : processor(p), presets(c), categories(categoryTabs(), "Category", true)
 {
     setVisible(false);
     setWantsKeyboardFocus(true);
     setTitle("Preset browser");
 
-    search.setTextToShowWhenEmpty("Search name, author, tag...", colour::textDim);
-    search.setFont(font(Face::Label, 14.0f));
-    search.setIndents(16, 9);
+    search.setTextToShowWhenEmpty("Search name, author, tag...", kotoba::paletteFor(*this).textMuted);
+    search.setFont(kotoba::fontFor(*this, kotoba::type::body));
+    search.setIndents(kotoba::space::md, 9);
     search.onTextChange = [this] {
         presets.query.text = search.getText();
         update();
@@ -223,21 +220,20 @@ PresetBrowser::PresetBrowser(NamiProcessor& p, PresetController& c)
         const auto tags = presets.library().getAllTags();
         for (int i = 0; i < tags.size(); ++i)
             menu.addItem(i + 2, tags[i], true, tags[i] == presets.query.tag);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&tagButton),
-                           [safe = juce::Component::SafePointer<PresetBrowser>(this), tags](int r) {
-                               if (safe == nullptr || r <= 0)
-                                   return;
-                               safe->presets.query.tag = r == 1 ? juce::String() : tags[r - 2];
-                               safe->tagButton.setButtonText(juce::String("Tag: ") + (r == 1 ? juce::String("any") : tags[r - 2])
-                                                             + juce::String(juce::CharPointer_UTF8(" \xe2\x96\xbe")));
-                               safe->update();
-                           });
+        showMenu(menu, tagButton, [safe = juce::Component::SafePointer<PresetBrowser>(this), tags](int r) {
+            if (safe == nullptr || r <= 0)
+                return;
+            safe->presets.query.tag = r == 1 ? juce::String() : tags[r - 2];
+            safe->tagButton.setButtonText(juce::String("Tag: ") + (r == 1 ? juce::String("any") : tags[r - 2]));
+            safe->update();
+        });
     };
     saveButton.onClick = [this] { presets.saveAs(getTopLevelComponent()); };
-    close.setTooltip("Close (Esc)");
+    kotoba::setVariant(saveButton, kotoba::ButtonVariant::ink);
+    kotoba::setVariant(close, kotoba::ButtonVariant::ghost);
     close.onClick = [this] { hide(); };
 
-    list.setRowHeight(36);
+    list.setRowHeight(34);
     list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     list.setOutlineThickness(0);
 
@@ -281,71 +277,88 @@ void PresetBrowser::update()
 juce::Rectangle<float> PresetBrowser::cardBounds() const
 {
     const auto b = getLocalBounds().toFloat();
-    return juce::Rectangle<float>(std::min(880.0f, b.getWidth() - 40.0f), std::min(620.0f, b.getHeight() - 40.0f))
+    return juce::Rectangle<float>(std::min(960.0f, b.getWidth() - 40.0f), std::min(640.0f, b.getHeight() - 40.0f))
         .withCentre(b.getCentre());
 }
 
 void PresetBrowser::resized()
 {
-    auto card = cardBounds().reduced(24.0f, 18.0f);
-    auto header = card.removeFromTop(46.0f);
-    close.setBounds(header.removeFromRight(46.0f).toNearestInt());
-    header.removeFromRight(8.0f);
-    saveButton.setBounds(header.removeFromRight(130.0f).toNearestInt());
-    header.removeFromLeft(110.0f); // title
-    search.setBounds(header.withSizeKeepingCentre(header.getWidth(), 40.0f).reduced(8.0f, 0.0f).toNearestInt());
+    auto card = cardBounds().reduced(1.0f);
+    auto header = card.removeFromTop(static_cast<float>(kotoba::size::pluginHeaderHeight)).reduced(
+        static_cast<float>(kotoba::space::lg), 0.0f);
+    const float h = static_cast<float>(kotoba::size::controlHeight);
+    close.setBounds(header.removeFromRight(h).withSizeKeepingCentre(h, h).toNearestInt());
+    header.removeFromRight(static_cast<float>(kotoba::space::sm));
+    saveButton.setBounds(header.removeFromRight(140.0f).withSizeKeepingCentre(140.0f, h).toNearestInt());
+    header.removeFromRight(static_cast<float>(kotoba::space::md));
+    header.removeFromLeft(120.0f); // title
+    search.setBounds(header.withSizeKeepingCentre(header.getWidth(), h).toNearestInt());
 
-    card.removeFromTop(10.0f);
-    auto filters = card.removeFromTop(40.0f);
+    card.reduce(static_cast<float>(kotoba::space::lg), 0.0f);
+    card.removeFromTop(static_cast<float>(kotoba::space::lg));
+    auto filters = card.removeFromTop(static_cast<float>(kotoba::size::controlHeightCompact));
     tagButton.setBounds(filters.removeFromRight(150.0f).toNearestInt());
+    filters.removeFromRight(static_cast<float>(kotoba::space::md));
     categories.setBounds(filters.toNearestInt());
-    card.removeFromTop(12.0f);
-    card.removeFromBottom(22.0f);
-    list.setBounds(card.reduced(6.0f).toNearestInt());
+    card.removeFromTop(static_cast<float>(kotoba::space::md));
+    card.removeFromBottom(40.0f);
+    list.setBounds(card.reduced(1.0f).toNearestInt());
 }
 
 void PresetBrowser::paint(juce::Graphics& g)
 {
-    g.fillAll(colour::surface.withAlpha(0.82f));
+    const auto& p = kotoba::paletteFor(*this);
+    g.fillAll(p.scrim);
     const auto card = cardBounds();
-    juce::Path cardPath;
-    cardPath.addRoundedRectangle(card, kCardRadius);
-    materials::raised(g, cardPath, kElevationCard);
-    auto inner = card.reduced(24.0f, 18.0f);
-    materials::drawText(g, "Presets", inner.removeFromTop(46.0f).withWidth(110.0f), juce::Justification::centredLeft,
-                        colour::textStrong, Face::Title, 18.0f, false);
+    g.setColour(p.bg);
+    g.fillRect(card);
+    g.setColour(p.frame);
+    g.drawRect(card, static_cast<float>(kotoba::size::border));
 
-    juce::Path well;
-    well.addRoundedRectangle(list.getBounds().toFloat().expanded(6.0f), kWellRadius);
-    materials::inset(g, well, 4.0f);
+    const auto headerH = static_cast<float>(kotoba::size::pluginHeaderHeight);
+    theme::drawText(g, *this, "Presets", card.withHeight(headerH).reduced(static_cast<float>(kotoba::space::lg), 0.0f),
+                    juce::Justification::centredLeft, p.text, kotoba::type::heading);
+    g.setColour(p.line);
+    g.fillRect(card.getX() + 1.0f, card.getY() + headerH, card.getWidth() - 2.0f, 1.0f);
 
-    materials::drawText(g, juce::String(results.size()) + " presets  -  click to load, double-click to load and close, right-click a user preset to delete",
-                        card.reduced(30.0f, 14.0f).removeFromBottom(16.0f), juce::Justification::centredLeft,
-                        colour::textDim, Face::Label, 10.0f, false);
+    // List frame and footer.
+    g.setColour(p.frame);
+    g.drawRect(list.getBounds().toFloat().expanded(1.0f), static_cast<float>(kotoba::size::border));
+    auto footer = card.reduced(static_cast<float>(kotoba::space::lg), 0.0f).removeFromBottom(40.0f);
+    theme::drawText(g, *this, juce::String(results.size()) + (results.size() == 1 ? " preset" : " presets"),
+                    footer.removeFromLeft(90.0f), juce::Justification::centredLeft, p.text, kotoba::type::valueSm);
+    theme::drawText(g, *this, "Click to load, double-click to load and close, right-click for favourites and delete",
+                    footer, juce::Justification::centredLeft, p.textMuted, kotoba::type::caption);
 }
 
 void PresetBrowser::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected)
 {
     if (row < 0 || row >= static_cast<int>(results.size()))
         return;
+    const auto& p = kotoba::paletteFor(*this);
     const auto& e = presets.library().getEntries()[static_cast<size_t>(results[static_cast<size_t>(row)])];
-    auto r = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)).reduced(4.0f, 2.0f);
+    auto r = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
     if (selected)
     {
-        g.setColour(colour::accent.withAlpha(0.12f));
-        g.fillRoundedRectangle(r, 10.0f);
+        g.setColour(p.bgHover);
+        g.fillRect(r);
+        g.setColour(p.value);
+        g.fillRect(r.withWidth(3.0f));
     }
-    r.reduce(10.0f, 0.0f);
-    materials::drawText(g, e.favourite ? juce::CharPointer_UTF8("\xe2\x98\x85") : juce::CharPointer_UTF8("\xe2\x98\x86"),
-                        r.removeFromLeft(24.0f), juce::Justification::centredLeft,
-                        e.favourite ? colour::warn : colour::textDim, Face::Label, 14.0f, false);
-    materials::drawText(g, e.name, r.removeFromLeft(r.getWidth() * 0.34f), juce::Justification::centredLeft,
-                        selected ? colour::accent : colour::textStrong, Face::Title, 13.0f, false);
-    materials::drawText(g, e.category, r.removeFromLeft(110.0f), juce::Justification::centredLeft, colour::text);
-    materials::drawText(g, e.author + (e.isFactory ? "" : "  (user)"), r.removeFromLeft(170.0f),
-                        juce::Justification::centredLeft, colour::textDim, Face::Label, 11.0f, false);
-    materials::drawText(g, e.tags.joinIntoString("  "), r, juce::Justification::centredLeft, colour::textDim, Face::Mono,
-                        10.0f, false);
+    g.setColour(p.lineSubtle);
+    g.fillRect(r.removeFromBottom(1.0f));
+    r.reduce(static_cast<float>(kotoba::space::sm), 0.0f);
+    theme::drawIcon(g, e.favourite ? theme::Icon::StarFilled : theme::Icon::Star, r.removeFromLeft(28.0f),
+                    e.favourite ? p.text : p.textMuted);
+    r.removeFromLeft(8.0f);
+    theme::drawText(g, *this, e.name, r.removeFromLeft(r.getWidth() * 0.32f), juce::Justification::centredLeft, p.text,
+                    kotoba::type::body);
+    theme::drawText(g, *this, e.category, r.removeFromLeft(110.0f), juce::Justification::centredLeft, p.textMuted,
+                    kotoba::type::caption);
+    theme::drawText(g, *this, e.author + (e.isFactory ? "" : "  (user)"), r.removeFromLeft(180.0f),
+                    juce::Justification::centredLeft, p.textMuted, kotoba::type::body);
+    theme::drawText(g, *this, e.tags.joinIntoString(juce::String(juce::CharPointer_UTF8("  \xc2\xb7  "))), r,
+                    juce::Justification::centredLeft, p.textMuted, kotoba::type::body);
 }
 
 void PresetBrowser::listBoxItemClicked(int row, const juce::MouseEvent& e)
@@ -359,7 +372,7 @@ void PresetBrowser::listBoxItemClicked(int row, const juce::MouseEvent& e)
         juce::PopupMenu menu;
         menu.addItem(1, entry.favourite ? "Remove from favourites" : "Add to favourites");
         menu.addItem(2, "Delete", !entry.isFactory);
-        menu.showMenuAsync(juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<PresetBrowser>(this), index](int r) {
+        showMenu(menu, list, [safe = juce::Component::SafePointer<PresetBrowser>(this), index](int r) {
             if (safe == nullptr)
                 return;
             auto& lib = safe->presets.library();
@@ -371,7 +384,7 @@ void PresetBrowser::listBoxItemClicked(int row, const juce::MouseEvent& e)
                 lib.rescan();
             }
             safe->update();
-        });
+        }, true);
         return;
     }
     // Click on the star toggles the favourite; elsewhere loads.

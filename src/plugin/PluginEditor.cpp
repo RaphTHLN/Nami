@@ -1,5 +1,4 @@
 #include "plugin/PluginEditor.h"
-#include "ui/Materials.h"
 
 namespace nami
 {
@@ -8,13 +7,16 @@ using namespace ui;
 namespace
 {
 constexpr int kW = theme::kDesignWidth, kH = theme::kDesignHeight;
-constexpr int kHeaderH = 64;
-const juce::Rectangle<int> kPageArea { 16, 64, 1248, 708 }; ///< card area of the pages
+constexpr int kHeaderH = kotoba::PluginHeader::preferredHeight;
+constexpr int kMargin = 16, kGap = kotoba::space::md;
+constexpr int kKeyboardH = 100;
+/** Area of the pages, between the header and the keyboard strip. */
+const juce::Rectangle<int> kPageArea { kMargin, kHeaderH + kGap, kW - 2 * kMargin, kH - kHeaderH - 3 * kGap - kKeyboardH };
 } // namespace
 
 void NamiEditor::Canvas::paint(juce::Graphics& g)
 {
-    materials::drawBackdrop(g, getLocalBounds().toFloat());
+    g.fillAll(kotoba::paletteFor(*this).bg);
 }
 
 NamiEditor::NamiEditor(NamiProcessor& p) : AudioProcessorEditor(p), processor(p)
@@ -25,11 +27,9 @@ NamiEditor::NamiEditor(NamiProcessor& p) : AudioProcessorEditor(p), processor(p)
     canvas.setSize(kW, kH);
     canvas.setOpaque(true);
 
-    // Page containers cover the page area plus the module margin (shadows).
-    const auto pageBounds = kPageArea.expanded(Module::kMargin);
     for (auto* pg : { &synthPage, &matrixPage, &fxPage })
     {
-        pg->setBounds(pageBounds);
+        pg->setBounds(kPageArea);
         pg->setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
         canvas.addChildComponent(*pg);
     }
@@ -37,18 +37,25 @@ NamiEditor::NamiEditor(NamiProcessor& p) : AudioProcessorEditor(p), processor(p)
     matrixPage.setTitle("Modulation matrix");
     fxPage.setTitle("Effects");
 
-    // Synth page cards (page-local coordinates: card origin is at (kMargin, kMargin)).
+    // Synth page (page-local coordinates). Modules are numbered in signal order:
+    // 01-02 oscillators, 03 sub, 04 noise, 05 filter, then the modulation sources.
     auto place = [&](Module& m, int x, int y, int w, int h) {
         synthPage.addAndMakeVisible(m);
-        m.setBounds(Module::boundsForCard({ x - kPageArea.getX() + Module::kMargin, y - kPageArea.getY() + Module::kMargin, w, h }));
+        m.setBounds(x, y, w, h);
     };
-    place(oscA, 16, 64, 380, 414);
-    place(oscB, 410, 64, 380, 414);
-    place(subNoise, 804, 64, 460, 140);
-    place(filter, 804, 218, 460, 260);
-    place(envelopes, 16, 492, 404, 280);
-    place(lfos, 434, 492, 486, 280);
-    place(macros, 934, 492, 330, 280);
+    const int pw = kPageArea.getWidth(), ph = kPageArea.getHeight();
+    const int topH = 440, bottomY = topH + kGap, bottomH = ph - bottomY;
+    const int oscW = 384, rightX = 2 * (oscW + kGap), rightW = pw - rightX;
+    const int subH = 152, halfW = (rightW - kGap) / 2;
+    place(oscA, 0, 0, oscW, topH);
+    place(oscB, oscW + kGap, 0, oscW, topH);
+    place(sub, rightX, 0, halfW, subH);
+    place(noise, rightX + halfW + kGap, 0, rightW - halfW - kGap, subH);
+    place(filter, rightX, subH + kGap, rightW, topH - subH - kGap);
+    const int envW = 404, lfoW = 480;
+    place(envelopes, 0, bottomY, envW, bottomH);
+    place(lfos, envW + kGap, bottomY, lfoW, bottomH);
+    place(macros, envW + lfoW + 2 * kGap, bottomY, pw - (envW + lfoW + 2 * kGap), bottomH);
 
     matrixPage.addAndMakeVisible(matrix);
     matrix.setBounds(matrixPage.getLocalBounds());
@@ -56,7 +63,7 @@ NamiEditor::NamiEditor(NamiProcessor& p) : AudioProcessorEditor(p), processor(p)
     fx.setBounds(fxPage.getLocalBounds());
 
     canvas.addAndMakeVisible(keyboard);
-    keyboard.setBounds(Module::boundsForCard({ 16, 786, 1248, 118 }));
+    keyboard.setBounds(kMargin, kPageArea.getBottom() + kGap, kW - 2 * kMargin, kKeyboardH);
     canvas.addAndMakeVisible(header);
     header.setBounds(0, 0, kW, kHeaderH);
 
@@ -109,7 +116,7 @@ float NamiEditor::fittingScale(float wanted)
 
 void NamiEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(theme::colour::surface);
+    g.fillAll(lookAndFeel.palette().bg);
 }
 
 void NamiEditor::resized()
@@ -132,11 +139,10 @@ void NamiEditor::showZoomMenu()
     const int sizes[] = { 75, 85, 100, 115, 125, 150, 175, 200 };
     for (int s : sizes)
         menu.addItem(s, juce::String(s) + " %", true, juce::roundToInt(scale * 100.0f) == s);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&header.zoom),
-                       [safe = juce::Component::SafePointer<NamiEditor>(this)](int r) {
-                           if (safe != nullptr && r > 0)
-                               safe->setScale(static_cast<float>(r) / 100.0f);
-                       });
+    ui::showMenu(menu, header.zoom, [safe = juce::Component::SafePointer<NamiEditor>(this)](int r) {
+        if (safe != nullptr && r > 0)
+            safe->setScale(static_cast<float>(r) / 100.0f);
+    });
 }
 
 void NamiEditor::setPage(int newPage, bool animate)
@@ -152,7 +158,7 @@ void NamiEditor::setPage(int newPage, bool animate)
             pg->setVisible(false);
             continue;
         }
-        const auto target = kPageArea.expanded(Module::kMargin);
+        const auto target = kPageArea;
         if (animate && isShowing())
         {
             // Drawer-style entrance: slide up a little and fade in.
@@ -184,14 +190,14 @@ void NamiEditor::showPresetBrowser(bool shouldShow)
 void NamiEditor::refreshAll()
 {
     header.refresh();
-    keyboard.refresh();
+    keyboard.update();
     switch (page)
     {
     case SynthPage:
-        for (Module* m : std::initializer_list<Module*> { &oscA, &oscB, &subNoise, &filter, &envelopes, &lfos, &macros })
-            m->refresh();
+        for (Module* m : std::initializer_list<Module*> { &oscA, &oscB, &sub, &noise, &filter, &envelopes, &lfos, &macros })
+            m->update();
         break;
-    case MatrixPage: matrix.refresh(); break;
+    case MatrixPage: matrix.update(); break;
     default: fx.refresh(); break;
     }
 }

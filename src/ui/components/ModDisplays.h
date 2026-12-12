@@ -2,15 +2,17 @@
 
 #include "dsp/Lfo.h"
 #include "plugin/PluginProcessor.h"
-#include "ui/Materials.h"
+#include "ui/Theme.h"
 
 namespace nami::ui
 {
-/** Shared look of every display: an inset well with a dotted grid. */
-void drawDisplayWell(juce::Graphics& g, juce::Rectangle<float> area, int columns, int rows);
-
-/** Inner drawing area of a display well. */
+/** Inner drawing area (plot) of a display: inset from the frame so handles on the
+    edges stay inside. */
 inline juce::Rectangle<float> displayInner(juce::Rectangle<float> area) { return area.reduced(12.0f, 10.0f); }
+
+/** Shared look of every display: kotoba display background and frame, plus an even
+    grid of `columns` x `rows` cells aligned on displayInner(). */
+void drawDisplay(juce::Graphics& g, const juce::Component& c, juce::Rectangle<float> area, int columns, int rows);
 
 // ------------------------------------------------------------------------------------
 /** Filter magnitude response (analytic model of the selected type), with the

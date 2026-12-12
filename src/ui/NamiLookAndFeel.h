@@ -4,37 +4,39 @@
 
 namespace nami::ui
 {
-/** Central drawing code for every standard widget (knobs, buttons, power
-    switches, tooltips, menus). Custom components (display, read-outs, LEDs)
-    use the same `materials` primitives so depth and palette stay consistent. */
-class NamiLookAndFeel final : public juce::LookAndFeel_V4
+/** The Kotoba Audio LookAndFeel (kotoba::LookAndFeel) with the few things Nami
+    needs on top of it. Colours are always read from palette():
+      - buttons and menu items whose text is a value ("1", "100 %", "1/16") are set
+        in JetBrains Mono;
+      - square alert windows (save-preset dialog) in the design-system type;
+      - popup-menu section headers as muted captions.
+    Popup menus and alert windows live on the desktop, outside the editor: show them
+    with ui::showMenu() / setLookAndFeel() so they get this LookAndFeel too. */
+class NamiLookAndFeel final : public kotoba::LookAndFeel
 {
 public:
     NamiLookAndFeel();
 
-    void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h, float pos, float startAngle, float endAngle,
-                          juce::Slider&) override;
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
+    /** As kotoba::LookAndFeel, with a smaller side padding when the text would not fit
+        (narrow segments such as "1 2 3 4"). */
+    void drawButtonText(juce::Graphics&, juce::TextButton&, bool isHighlighted, bool isDown) override;
 
-    void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
-    void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
-    void drawButtonText(juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
+    void drawAlertBox(juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>& textArea,
+                      juce::TextLayout&) override;
+    juce::Font getAlertWindowTitleFont() override;
+    juce::Font getAlertWindowMessageFont() override;
+    juce::Font getAlertWindowFont() override;
 
-    juce::Rectangle<int> getTooltipBounds(const juce::String& tipText, juce::Point<int> screenPos,
-                                          juce::Rectangle<int> parentArea) override;
-    void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
-
-    void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
-    void fillTextEditorBackground(juce::Graphics&, int width, int height, juce::TextEditor&) override;
-    void drawTextEditorOutline(juce::Graphics&, int width, int height, juce::TextEditor&) override;
-    void drawScrollbar(juce::Graphics&, juce::ScrollBar&, int x, int y, int width, int height, bool isScrollbarVertical,
-                       int thumbStartPosition, int thumbSize, bool isMouseOver, bool isMouseDown) override;
+    void drawPopupMenuSectionHeader(juce::Graphics&, const juce::Rectangle<int>& area,
+                                    const juce::String& sectionName) override;
+    void drawPopupMenuItem(juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
+                           bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
+                           const juce::String& shortcutKeyText, const juce::Drawable* icon,
+                           const juce::Colour* textColour) override;
     juce::Font getPopupMenuFont() override;
 
-    /** The knob body: inset well, glowing value arc, raised dome with an accent dot. */
-    static void drawKnob(juce::Graphics& g, juce::Rectangle<float> bounds, float proportion, bool bipolar,
-                         bool focused, bool hovered);
-
-    /** Round power switch: raised when off, pressed in and glowing green when on. */
-    static void drawPowerSwitch(juce::Graphics& g, juce::Rectangle<float> bounds, bool on, bool hovered);
+private:
+    bool valueMenuItem = false; ///< set while the base class draws a value item
 };
 } // namespace nami::ui

@@ -1,11 +1,12 @@
 #pragma once
 
-#include "ui/Materials.h"
+#include "ui/components/Controls.h"
 
 namespace nami::ui
 {
-/** "About / credits" page: a raised card over a frosted veil. Closes with the
-    × button, Escape, or a click outside the card. */
+/** "About / credits" page: a framed card (Kotoba plug-in header, sections in
+    captions and body text) over the modal scrim. Closes with the × button,
+    Escape, or a click outside the card. */
 class CreditsOverlay final : public juce::Component
 {
 public:
@@ -32,7 +33,8 @@ public:
 
 private:
     juce::Rectangle<float> cardBounds() const;
-    juce::TextButton close { juce::CharPointer_UTF8("\xc3\x97") };
+    kotoba::PluginHeader identity;
+    IconButton close { theme::Icon::Close, "Close" };
     juce::HyperlinkButton repoLink;
 };
 } // namespace nami::ui

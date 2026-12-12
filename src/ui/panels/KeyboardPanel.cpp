@@ -2,8 +2,6 @@
 
 namespace nami::ui
 {
-using namespace theme;
-
 // ====================================================================================
 Wheel::Wheel(NamiProcessor& p, bool isPitch) : processor(p), pitch(isPitch), value(isPitch ? 0.0f : 0.0f)
 {
@@ -41,29 +39,32 @@ void Wheel::send(float v)
 
 void Wheel::paint(juce::Graphics& g)
 {
+    const auto& p = kotoba::paletteFor(*this);
     const auto s = slot();
-    juce::Path well;
-    well.addRoundedRectangle(s, s.getWidth() * 0.5f);
-    materials::inset(g, well, 4.0f);
+    g.setColour(p.display);
+    g.fillRect(s);
+    g.setColour(p.frame);
+    g.drawRect(s, static_cast<float>(kotoba::size::border));
 
+    const auto inner = s.reduced(3.0f);
     const float norm = pitch ? (value + 1.0f) * 0.5f : value;
-    const float thumbH = s.getWidth() * 1.1f;
-    const float travel = s.getHeight() - thumbH - 6.0f;
-    const auto thumb = juce::Rectangle<float>(s.getWidth() - 6.0f, thumbH)
-                           .withCentre({ s.getCentreX(), s.getBottom() - 3.0f - thumbH * 0.5f - travel * norm });
+    const float thumbH = 8.0f;
+    const float travel = inner.getHeight() - thumbH;
+    const auto thumb = juce::Rectangle<float>(inner.getWidth(), thumbH)
+                           .withPosition(inner.getX(), inner.getBottom() - thumbH - travel * norm);
 
-    // Value fill (from centre for pitch, from bottom for mod).
-    const float zeroY = pitch ? s.getCentreY() : s.getBottom() - 3.0f - thumbH * 0.5f;
-    auto fill = juce::Rectangle<float>(s.getCentreX() - 2.0f, std::min(zeroY, thumb.getCentreY()), 4.0f,
-                                       std::abs(zeroY - thumb.getCentreY()));
-    g.setGradientFill(materials::accentGradient(s));
-    g.fillRoundedRectangle(fill, 2.0f);
-
-    juce::Path t;
-    t.addRoundedRectangle(thumb, thumb.getWidth() * 0.45f);
-    materials::raised(g, t, kElevationSmall, true);
-    g.setColour(colour::accent.withAlpha(0.7f));
-    g.fillRoundedRectangle(thumb.withSizeKeepingCentre(thumb.getWidth() * 0.5f, 2.5f), 1.25f);
+    // Value line from the rest position (centre for pitch, bottom for mod).
+    const float zeroY = pitch ? inner.getCentreY() : inner.getBottom() - thumbH * 0.5f;
+    g.setColour(p.value);
+    g.fillRect(juce::Rectangle<float>(inner.getCentreX() - 1.0f, std::min(zeroY, thumb.getCentreY()), 2.0f,
+                                      std::abs(zeroY - thumb.getCentreY())));
+    if (pitch)
+    {
+        g.setColour(p.line);
+        g.fillRect(juce::Rectangle<float>(inner.getX(), zeroY, inner.getWidth(), 1.0f));
+    }
+    g.setColour(p.ink);
+    g.fillRect(thumb);
 }
 
 void Wheel::mouseDown(const juce::MouseEvent&)
@@ -117,7 +118,6 @@ NamiKeyboard::NamiKeyboard(juce::MidiKeyboardState& s)
     setScrollButtonsVisible(false);
     setVelocity(0.8f, true);
     setOctaveForMiddleC(4);
-    setColour(whiteNoteColourId, colour::surfaceDeep);
     setColour(shadowColourId, juce::Colours::transparentBlack);
     setColour(keySeparatorLineColourId, juce::Colours::transparentBlack);
     setTitle("Keyboard");
@@ -126,38 +126,21 @@ NamiKeyboard::NamiKeyboard(juce::MidiKeyboardState& s)
 void NamiKeyboard::drawWhiteNote(int note, juce::Graphics& g, juce::Rectangle<float> area, bool isDown, bool isOver,
                                  juce::Colour, juce::Colour)
 {
-    const auto key = area.reduced(1.2f, 0.0f).withTrimmedBottom(1.0f);
-    // Cheap fake relief (no blur: 50+ keys repaint on every note).
-    g.setGradientFill(juce::ColourGradient(isDown ? colour::surfaceDeep : juce::Colour(0xfff4f5fa), key.getX(), key.getY(),
-                                           isDown ? colour::surface : colour::surface, key.getX(), key.getBottom(), false));
-    g.fillRoundedRectangle(key, 5.0f);
-    g.setColour(colour::shadowDark.withAlpha(isDown ? 0.25f : 0.5f));
-    g.drawRoundedRectangle(key.translated(0.6f, 0.8f), 5.0f, 1.0f);
-    if (isDown || isOver)
-    {
-        const auto glow = key.withTrimmedTop(key.getHeight() * 0.72f).reduced(4.0f, 6.0f);
-        g.setGradientFill(materials::accentGradient(glow));
-        g.setOpacity(isDown ? 1.0f : 0.35f);
-        g.fillRoundedRectangle(glow.withHeight(4.0f), 2.0f);
-        g.setOpacity(1.0f);
-    }
+    const auto& p = kotoba::paletteFor(*this);
+    g.setColour(isDown ? p.textMuted : (isOver ? p.bgHover : p.bg));
+    g.fillRect(area);
+    g.setColour(p.line);
+    g.fillRect(area.withX(area.getRight() - 1.0f).withWidth(1.0f));
     if (note % 12 == 0)
-        materials::drawText(g, "C" + juce::String(note / 12 - 1), key.withTrimmedTop(key.getHeight() - 16.0f).translated(0.0f, -10.0f),
-                            juce::Justification::centred, colour::textDim, Face::Label, 8.0f, false);
+        theme::drawText(g, *this, "C" + juce::String(note / 12 - 1), area.removeFromBottom(18.0f),
+                        juce::Justification::centred, isDown ? p.inkText : p.textMuted, kotoba::type::valueSm);
 }
 
 void NamiKeyboard::drawBlackNote(int, juce::Graphics& g, juce::Rectangle<float> area, bool isDown, bool isOver, juce::Colour)
 {
-    const auto key = area.reduced(0.8f, 0.0f).withTrimmedBottom(2.0f);
-    if (isDown)
-        g.setGradientFill(materials::accentGradient(key));
-    else
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff4a4f74), key.getX(), key.getY(),
-                                               isOver ? juce::Colour(0xff5d5f9a) : colour::textStrong, key.getX(),
-                                               key.getBottom(), false));
-    g.fillRoundedRectangle(key, 4.0f);
-    g.setColour(juce::Colours::white.withAlpha(0.18f));
-    g.fillRoundedRectangle(key.reduced(2.5f).withHeight(key.getHeight() * 0.55f), 3.0f);
+    const auto& p = kotoba::paletteFor(*this);
+    g.setColour(isDown ? p.textMuted : (isOver ? p.ink.withAlpha(0.85f) : p.ink));
+    g.fillRect(area);
 }
 
 // ====================================================================================
@@ -165,7 +148,7 @@ KeyboardPanel::KeyboardPanel(NamiProcessor& p)
     : Module(p), pitchWheel(p, true), modWheel(p, false), voiceMode(p.getState(), P::VoiceMode, true),
       glideMode(p.getState(), P::GlideMode)
 {
-    setTitle("Keyboard and voices");
+    juce::Component::setTitle("Keyboard and voices");
     keyboardState.addListener(this);
     polyphony = makeKnob(state, P::Polyphony, "Voices", Knob::Size::Small);
     glide = makeKnob(state, P::GlideTime, "Glide", Knob::Size::Small);
@@ -200,35 +183,48 @@ void KeyboardPanel::refresh()
 
 void KeyboardPanel::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float>)
 {
-    wheelArea = b.removeFromLeft(78.0f);
-    auto wa = wheelArea.withTrimmedBottom(14.0f);
-    pitchWheel.setBounds(wa.removeFromLeft(36.0f).toNearestInt());
-    wa.removeFromLeft(6.0f);
-    modWheel.setBounds(wa.removeFromLeft(36.0f).toNearestInt());
-    b.removeFromLeft(10.0f);
+    b = b.expanded(0.0f, 2.0f); // the strip is short: a little less padding than other modules
+
+    wheelArea = b.removeFromLeft(64.0f);
+    auto wa = wheelArea.withTrimmedBottom(16.0f);
+    pitchWheel.setBounds(wa.removeFromLeft(28.0f).toNearestInt());
+    wa.removeFromLeft(8.0f);
+    modWheel.setBounds(wa.removeFromLeft(28.0f).toNearestInt());
+    b.removeFromLeft(static_cast<float>(kotoba::space::md));
 
     auto right = b.removeFromRight(330.0f);
-    b.removeFromRight(14.0f);
+    b.removeFromRight(static_cast<float>(kotoba::space::md));
+    keyboardLeft = b.getX();
+    keyboardRight = b.getRight();
     keyboard.setBounds(b.toNearestInt());
     // C2..C7: 36 white keys exactly filling the strip (no scrolling).
     keyboard.setAvailableRange(36, 96);
-    keyboard.setKeyWidth(b.getWidth() / 36.0f);
+    keyboard.setKeyWidth(static_cast<float>(keyboard.getWidth()) / 36.0f);
     keyboard.setLowestVisibleKey(36);
 
-    voiceGroup = right.removeFromLeft(158.0f).withTrimmedTop(16.0f);
-    voiceMode.setBounds(voiceGroup.withHeight(34.0f).toNearestInt());
-    glideMode.setBounds(voiceGroup.withTrimmedTop(40.0f).withHeight(34.0f).toNearestInt());
-    right.removeFromLeft(8.0f);
+    right.removeFromLeft(static_cast<float>(kotoba::space::sm));
+    voiceGroup = right.removeFromLeft(150.0f);
+    const float h = static_cast<float>(kotoba::size::controlHeightCompact);
+    auto v = voiceGroup.withTrimmedTop(18.0f);
+    voiceMode.setBounds(v.removeFromTop(h).toNearestInt());
+    v.removeFromTop(4.0f);
+    glideMode.setBounds(v.removeFromTop(h).toNearestInt());
+    right.removeFromLeft(static_cast<float>(kotoba::space::sm));
     glideGroup = right;
     layoutRow(right, { &polyphony, &glide, &bendRange });
 }
 
 void KeyboardPanel::paintDecorations(juce::Graphics& g)
 {
-    materials::drawText(g, "Pitch", { wheelArea.getX(), wheelArea.getBottom() - 12.0f, 42.0f, 12.0f },
-                        juce::Justification::centred, colour::textDim);
-    materials::drawText(g, "Mod", { wheelArea.getX() + 42.0f, wheelArea.getBottom() - 12.0f, 36.0f, 12.0f },
-                        juce::Justification::centred, colour::textDim);
-    drawCaption(g, voiceGroup, "Voice mode / glide");
+    const auto& p = kotoba::paletteFor(*this);
+    theme::drawText(g, *this, "Pitch", { wheelArea.getX() - 4.0f, wheelArea.getBottom() - 14.0f, 36.0f, 14.0f },
+                    juce::Justification::centred, p.textMuted, kotoba::type::caption);
+    theme::drawText(g, *this, "Mod", { wheelArea.getX() + 32.0f, wheelArea.getBottom() - 14.0f, 36.0f, 14.0f },
+                    juce::Justification::centred, p.textMuted, kotoba::type::caption);
+    // Frame of the keyboard, and the hairline that sets the voice section apart.
+    g.setColour(p.frame);
+    g.drawRect(keyboard.getBounds().toFloat().expanded(1.0f), 1.0f);
+    drawVerticalDivider(g, keyboardRight + kotoba::space::md, 1.0f, static_cast<float>(getHeight() - 1));
+    theme::drawCaption(g, *this, voiceGroup.withHeight(14.0f), "Voice mode / glide");
 }
 } // namespace nami::ui

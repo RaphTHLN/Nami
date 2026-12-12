@@ -4,18 +4,17 @@
 
 namespace nami::ui
 {
-/** Horizontal inset bar for a bipolar -1..1 value (matrix amount / curve):
-    fills from the centre, shows the value; drag, wheel, double-click = 0. */
+/** Framed horizontal bar for a bipolar -1..1 value (matrix amount / curve):
+    fills from the centre (light ink, ink edge), shows the value in mono;
+    drag, wheel, double-click = 0. */
 class BipolarBar final : public juce::Slider
 {
 public:
     explicit BipolarBar(juce::String label);
-    void setFillColour(juce::Colour c);
     void paint(juce::Graphics&) override;
 
 private:
     juce::String label;
-    juce::Colour fill = theme::colour::accent;
 };
 
 /** One slot of the matrix. */
@@ -27,7 +26,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kHeight = 44;
+    static constexpr int kHeight = 40;
     /** Column x positions (shared with the header captions). */
     static std::array<juce::Range<float>, 9> columns(float width);
 
@@ -38,7 +37,7 @@ private:
     BipolarBar amount { "Amount" }, curve { "Curve" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> amountAttachment, curveAttachment;
     BoundToggle bipolar;
-    juce::TextButton clear { juce::CharPointer_UTF8("\xc3\x97") };
+    IconButton clear { theme::Icon::Close, "Clear this slot" };
     float live = 0.0f;
     int lastSource = -1;
 };
@@ -59,5 +58,6 @@ private:
     std::vector<std::unique_ptr<MatrixRow>> rows;
     juce::Rectangle<float> captions;
     juce::Rectangle<float> hint;
+    juce::Rectangle<int> listFrame;
 };
 } // namespace nami::ui

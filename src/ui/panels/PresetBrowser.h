@@ -33,7 +33,7 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(PresetController)
 };
 
-/** Header preset bar: favourite star, name (click: browser), ‹ ›, Save. */
+/** Header preset bar: favourite star, name field (click: browser), ‹ ›, Save. */
 class PresetBar final : public juce::Component
 {
 public:
@@ -46,14 +46,18 @@ public:
 
 private:
     juce::Rectangle<float> nameArea() const;
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
     NamiProcessor& processor;
     PresetController& presets;
-    juce::TextButton fav { juce::CharPointer_UTF8("\xe2\x98\x86") }, prev { juce::CharPointer_UTF8("\xe2\x80\xb9") },
-        next { juce::CharPointer_UTF8("\xe2\x80\xba") }, save { "Save" };
+    IconButton fav { theme::Icon::Star, "Favourite" }, prev { theme::Icon::ChevronLeft, "Previous preset" },
+        next { theme::Icon::ChevronRight, "Next preset" };
+    juce::TextButton save { "Save" };
     juce::String name, category;
 };
 
-/** Full browser overlay: search, category list, tag filter, favourites, list. */
+/** Full browser overlay (scrim + framed card): search, category tabs, tag filter,
+    favourites, list. */
 class PresetBrowser final : public juce::Component, private juce::ListBoxModel
 {
 public:
@@ -79,8 +83,8 @@ private:
     PresetController& presets;
     juce::TextEditor search;
     TabStrip categories;
-    juce::TextButton tagButton { juce::CharPointer_UTF8("Tag: any \xe2\x96\xbe") }, saveButton { "Save current" },
-        close { juce::CharPointer_UTF8("\xc3\x97") };
+    juce::TextButton tagButton { "Tag: any" }, saveButton { "Save current" };
+    IconButton close { theme::Icon::Close, "Close (Esc)" };
     juce::ListBox list { "Presets", this };
     std::vector<int> results;
 };

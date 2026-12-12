@@ -1,9 +1,7 @@
 // Renders UI panels off-screen to PNG, so the look can be reviewed without a
 // host (and diffed in CI later). Usage: NamiSnapshot [output-dir]
 #include "plugin/PluginProcessor.h"
-#include "ui/Materials.h"
 #include "ui/NamiLookAndFeel.h"
-#include "ui/panels/OscPanel.h"
 #include "plugin/PluginEditor.h"
 #include "DemoState.h"
 

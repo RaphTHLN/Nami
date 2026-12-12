@@ -2,7 +2,6 @@
 
 namespace nami::ui
 {
-using namespace theme;
 using dsp::fx::FxType;
 
 namespace
@@ -55,7 +54,7 @@ FxSpec specFor(FxType t)
 } // namespace
 
 // ====================================================================================
-FxCard::FxCard(NamiProcessor& p, FxType t) : Module(p, dsp::fx::fxName(t)), type(t)
+FxCard::FxCard(NamiProcessor& p, FxType t) : Module(p, dsp::fx::fxName(t), "00"), type(t)
 {
     setPowerParam(dsp::fx::fxEnableParam(t));
     const auto spec = specFor(t);
@@ -68,6 +67,8 @@ FxCard::FxCard(NamiProcessor& p, FxType t) : Module(p, dsp::fx::fxName(t)), type
     for (const auto& [param, caption] : spec.selectors)
     {
         selectors.push_back(std::make_unique<ChoiceSelector>(state, param, false, caption));
+        if (param == P::DelayDiv)
+            selectors.back()->setTooltip("Delay time in beats (Sync on)");
         addAndMakeVisible(*selectors.back());
     }
     for (const auto& [param, text] : spec.toggles)
@@ -84,13 +85,6 @@ void FxCard::refresh()
         ptrs.push_back(&k);
     updateModRings(processor, ptrs);
 
-    const bool on = processor.paramValue(dsp::fx::fxEnableParam(type)) > 0.5f;
-    if (on != lastOn)
-    {
-        lastOn = on;
-        for (auto& k : knobs)
-            k.knob->setAlpha(on ? 1.0f : 0.55f);
-    }
     if (type == FxType::Delay)
     {
         const bool synced = processor.paramValue(P::DelaySync) > 0.5f;
@@ -101,37 +95,43 @@ void FxCard::refresh()
 
 void FxCard::layoutContent(juce::Rectangle<float> b, juce::Rectangle<float> header)
 {
-    for (auto it = selectors.rbegin(); it != selectors.rend(); ++it)
+    const float h = static_cast<float>(kotoba::size::controlHeightCompact);
+    if (type == FxType::Delay)
     {
-        const float w = type == FxType::Phaser ? 112.0f : 120.0f;
-        (*it)->setBounds(header.removeFromRight(w).withSizeKeepingCentre(w, 34.0f).toNearestInt());
-        header.removeFromRight(4.0f);
-    }
-    for (auto it = toggles.rbegin(); it != toggles.rend(); ++it)
-    {
-        const float w = (*it).button->getButtonText().length() > 5 ? 92.0f : 64.0f;
-        (*it).button->setBounds(header.removeFromRight(w).withSizeKeepingCentre(w, 34.0f).toNearestInt());
-    }
-
-    const size_t n = knobs.size();
-    if (n > 6)
-    {
-        const size_t firstRow = (n + 1) / 2;
-        auto top = b.removeFromTop(b.getHeight() * 0.5f);
-        const float w = b.getWidth() / static_cast<float>(firstRow);
-        for (size_t i = 0; i < n; ++i)
-        {
-            auto& row = i < firstRow ? top : b;
-            knobs[i].knob->setBounds(row.removeFromLeft(w).toNearestInt());
-        }
+        // Header: ping-pong. Content: a tempo-sync column (Sync over the division), then the knobs.
+        toggles[1].button->setBounds(header.removeFromRight(92.0f).withSizeKeepingCentre(92.0f, h).toNearestInt());
+        syncGroup = b.removeFromLeft(88.0f);
+        auto column = syncGroup.withSizeKeepingCentre(syncGroup.getWidth(), 14.0f + 4.0f + h * 2.0f + 4.0f).withTrimmedTop(18.0f);
+        toggles[0].button->setBounds(column.removeFromTop(h).toNearestInt());
+        column.removeFromTop(4.0f);
+        selectors[0]->setBounds(column.removeFromTop(h).toNearestInt());
+        b.removeFromLeft(static_cast<float>(kotoba::space::md));
     }
     else
     {
-        const float w = b.getWidth() / static_cast<float>(std::max<size_t>(n, 4));
-        auto row = b.withSizeKeepingCentre(w * static_cast<float>(n), b.getHeight());
-        for (auto& k : knobs)
-            k.knob->setBounds(row.removeFromLeft(w).toNearestInt());
+        for (auto it = selectors.rbegin(); it != selectors.rend(); ++it)
+        {
+            const float w = type == FxType::Phaser ? 104.0f : 124.0f;
+            (*it)->setBounds(header.removeFromRight(w).withSizeKeepingCentre(w, h).toNearestInt());
+            header.removeFromRight(4.0f);
+        }
     }
+
+    // One row of knobs, vertically centred (small knobs when there are more than six).
+    const size_t n = knobs.size();
+    const float knobH = static_cast<float>(knobs[0].knob->getIdealHeight());
+    const float w = b.getWidth() / static_cast<float>(std::max<size_t>(n, 4));
+    auto row = b.withSizeKeepingCentre(w * static_cast<float>(n), std::min(b.getHeight(), knobH));
+    for (auto& k : knobs)
+        k.knob->setBounds(row.removeFromLeft(w).toNearestInt());
+}
+
+void FxCard::paintDecorations(juce::Graphics& g)
+{
+    if (type == FxType::Delay)
+        theme::drawCaption(g, *this, syncGroup.withSizeKeepingCentre(syncGroup.getWidth(), 14.0f + 4.0f + 26.0f * 2.0f + 4.0f)
+                                         .withHeight(14.0f),
+                           "Tempo sync");
 }
 
 // ====================================================================================
@@ -166,7 +166,7 @@ void FxOrderStrip::refresh()
 juce::Rectangle<float> FxOrderStrip::pillBounds(int pos) const
 {
     const auto b = getLocalBounds().toFloat();
-    const float arrow = 18.0f;
+    const float arrow = 14.0f;
     const float w = (b.getWidth() - arrow * (dsp::fx::kNumFx - 1)) / dsp::fx::kNumFx;
     return { b.getX() + static_cast<float>(pos) * (w + arrow), b.getY(), w, b.getHeight() };
 }
@@ -174,14 +174,15 @@ juce::Rectangle<float> FxOrderStrip::pillBounds(int pos) const
 int FxOrderStrip::positionAt(float x) const
 {
     for (int i = 0; i < dsp::fx::kNumFx; ++i)
-        if (x < pillBounds(i).getRight() + 9.0f)
+        if (x < pillBounds(i).getRight() + 7.0f)
             return i;
     return dsp::fx::kNumFx - 1;
 }
 
 void FxOrderStrip::paint(juce::Graphics& g)
 {
-    // Display order while dragging: the dragged pill removed and re-inserted at dragTo.
+    const auto& p = kotoba::paletteFor(*this);
+    // Display order while dragging: the dragged cell removed and re-inserted at dragTo.
     std::vector<int> shown(order.begin(), order.end());
     if (dragFrom >= 0 && dragTo >= 0)
     {
@@ -192,42 +193,43 @@ void FxOrderStrip::paint(juce::Graphics& g)
 
     for (int pos = 0; pos < dsp::fx::kNumFx; ++pos)
     {
-        const auto r = pillBounds(pos).reduced(2.0f, 6.0f);
+        const auto r = pillBounds(pos).reduced(0.0f, 2.0f);
         const int fx = shown[static_cast<size_t>(pos)];
         const bool fxOn = on[static_cast<size_t>(fx)];
         const bool isDragged = dragFrom >= 0 && pos == dragTo;
-        juce::Path pill;
-        pill.addRoundedRectangle(r, r.getHeight() * 0.5f);
-        if (isDragged)
-            materials::inset(g, pill, 3.0f, colour::surface);
-        else
-            materials::raised(g, pill, kElevationSmall, true);
+        g.setColour(isDragged ? p.ink : p.bg);
+        g.fillRect(r);
+        g.setColour(p.frame);
+        g.drawRect(r, static_cast<float>(kotoba::size::border));
         if (hasKeyboardFocus(false) && pos == focusPos && dragFrom < 0)
         {
-            g.setColour(colour::accent.withAlpha(0.6f));
-            g.strokePath(pill, juce::PathStrokeType(1.2f));
+            g.setColour(p.text);
+            g.drawRect(r.expanded(2.0f), 1.0f);
         }
 
-        auto text = r.reduced(12.0f, 0.0f);
-        const auto dot = text.removeFromLeft(8.0f).withSizeKeepingCentre(7.0f, 7.0f);
-        g.setColour(fxOn ? colour::on : colour::shadowDark.withAlpha(0.6f));
-        g.fillEllipse(dot);
-        text.removeFromLeft(6.0f);
-        materials::drawText(g, dsp::fx::fxName(static_cast<FxType>(fx)), text, juce::Justification::centredLeft,
-                            fxOn ? colour::accent : colour::text, Face::Title, 12.0f, false);
-        materials::drawText(g, juce::String(pos + 1), text, juce::Justification::centredRight, colour::textDim, Face::Mono,
-                            10.0f, false);
+        auto text = r.reduced(static_cast<float>(kotoba::space::sm), 0.0f);
+        const auto led = text.removeFromLeft(8.0f).withSizeKeepingCentre(8.0f, 8.0f);
+        if (fxOn)
+        {
+            g.setColour(p.success);
+            g.fillRect(led);
+        }
+        else
+        {
+            g.setColour(isDragged ? p.inkText : p.textMuted);
+            g.drawRect(led, 1.0f);
+        }
+        text.removeFromLeft(5.0f);
+        const auto ink = isDragged ? p.inkText : p.text;
+        theme::drawText(g, *this, juce::String(pos + 1).paddedLeft('0', 2), text.removeFromRight(16.0f),
+                        juce::Justification::centredRight, isDragged ? p.inkText : p.textMuted, kotoba::type::valueSm);
+        text.removeFromRight(4.0f);
+        theme::drawText(g, *this, dsp::fx::fxName(static_cast<FxType>(fx)), text, juce::Justification::centredLeft, ink,
+                        kotoba::type::caption);
 
         if (pos < dsp::fx::kNumFx - 1)
-        {
-            const float x = pillBounds(pos).getRight() + 9.0f, y = r.getCentreY();
-            juce::Path a;
-            a.startNewSubPath(x - 4.0f, y - 4.0f);
-            a.lineTo(x + 1.0f, y);
-            a.lineTo(x - 4.0f, y + 4.0f);
-            g.setColour(colour::textDim);
-            g.strokePath(a, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
+            theme::drawIcon(g, theme::Icon::ChevronRight,
+                            juce::Rectangle<float>(pillBounds(pos).getRight(), r.getY(), 14.0f, r.getHeight()), p.textMuted);
     }
 }
 
@@ -320,8 +322,8 @@ void FxChainModule::layoutContent(juce::Rectangle<float> b, juce::Rectangle<floa
 
 void FxChainModule::paintDecorations(juce::Graphics& g)
 {
-    materials::drawText(g, "Drag to reorder  -  double-click to switch on / off", hint, juce::Justification::centredRight,
-                        colour::textDim, Face::Label, 10.0f, false);
+    theme::drawText(g, *this, "Drag to reorder, double-click to switch on / off", hint, juce::Justification::centredRight,
+                    kotoba::paletteFor(*this).textMuted, kotoba::type::caption);
 }
 
 // ====================================================================================
@@ -340,9 +342,9 @@ FxPanel::FxPanel(NamiProcessor& p) : processor(p), chain(p)
 
 void FxPanel::refresh()
 {
-    chain.refresh();
+    chain.update();
     for (auto& c : cards)
-        c->refresh();
+        c->update();
     if (const auto o = processor.getFxOrder(); o != shownOrder)
     {
         shownOrder = o;
@@ -352,24 +354,25 @@ void FxPanel::refresh()
 
 void FxPanel::resized()
 {
-    constexpr int m = Module::kMargin;
-    auto area = getLocalBounds().reduced(m);
-    chain.setBounds(Module::boundsForCard(area.removeFromTop(96)));
-    area.removeFromTop(14);
+    auto area = getLocalBounds();
+    chain.setBounds(area.removeFromTop(kChainHeight));
     layoutCards(false);
 }
 
 void FxPanel::layoutCards(bool animate)
 {
-    constexpr int m = Module::kMargin, gap = 14;
-    auto area = getLocalBounds().reduced(m);
-    area.removeFromTop(96 + gap);
+    constexpr int gap = kotoba::space::md;
+    auto area = getLocalBounds();
+    area.removeFromTop(kChainHeight + gap);
     const int cw = (area.getWidth() - 2 * gap) / 3, ch = (area.getHeight() - 2 * gap) / 3;
     for (int pos = 0; pos < dsp::fx::kNumFx; ++pos)
     {
         auto& card = *cards[shownOrder[static_cast<size_t>(pos)]];
-        const juce::Rectangle<int> r(area.getX() + (pos % 3) * (cw + gap), area.getY() + (pos / 3) * (ch + gap), cw, ch);
-        const auto target = Module::boundsForCard(r);
+        // Numbered in signal order: the card's number is its position in the chain.
+        card.setModuleNumber(juce::String(pos + 1).paddedLeft('0', 2));
+        const juce::Rectangle<int> target(area.getX() + (pos % 3) * (cw + gap), area.getY() + (pos / 3) * (ch + gap),
+                                          pos % 3 == 2 ? area.getRight() - (area.getX() + 2 * (cw + gap)) : cw,
+                                          pos / 3 == 2 ? area.getBottom() - (area.getY() + 2 * (ch + gap)) : ch);
         if (animate && isShowing())
             juce::Desktop::getInstance().getAnimator().animateComponent(&card, target, 1.0f, 220, false, 0.3, 0.0);
         else
